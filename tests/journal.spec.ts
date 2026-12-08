@@ -1,0 +1,610 @@
+import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { exercises, initialData, localDate, storageKey } from "../src/domain";
+import type { CoachProfile } from "../src/domain";
+
+const sampleCoachProfile = (): CoachProfile => ({
+  goal: "Build strength and muscle",
+  days: [0, 1, 2, 3, 4, 5],
+  sessionMinutes: 45,
+  experience: "new",
+  challenge: "challenging",
+  diabetes: false,
+  needsReview: false,
+  restrictions: "",
+  stage: "foundation",
+  stageStartedOn: "2026-12-07",
+});
+
+test("workouts and contextual health check-ins persist, edit, export and restore", async ({
+  page,
+}) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", (error) => runtimeErrors.push(error.message));
+  await page.goto("/");
+  await page.getByRole("button", { name: /7 DEC The first of many/ }).click();
+  await expect(page.locator(".detail-time-grid")).toContainText("65 min");
+  await expect(page.locator(".detail-exercise-value").first()).toContainText(
+    "10 min",
+  );
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  await page.getByRole("button", { name: "Log workout", exact: true }).click();
+  await page.getByLabel("Session name").fill("Morning momentum");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await expect(page.getByRole("alert")).toContainText("at least one exercise");
+  await page.getByLabel("Choose an exercise").selectOption("cycle");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByLabel("Minutes", { exact: true }).fill("12");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: /Morning momentum/ }).click();
+  await page.getByRole("button", { name: "Edit session" }).click();
+  await page.getByLabel("Minutes", { exact: true }).fill("15");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await page.getByRole("button", { name: /Morning momentum/ }).click();
+  await expect(page.locator(".detail-exercise-value")).toContainText("15 min");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  await page.getByRole("button", { name: "Log body weight" }).click();
+  await page
+    .getByRole("spinbutton", { name: "Weight in kilograms" })
+    .fill("72.4");
+  await page.getByRole("button", { name: "Save reading" }).click();
+  await page.getByRole("button", { name: "Post gym", exact: true }).click();
+  await expect(page.getByLabel("When was this reading?")).toHaveValue(
+    "Post gym",
+  );
+  await page
+    .getByRole("spinbutton", { name: "Blood sugar in mg/dL" })
+    .fill("112");
+  await page.getByLabel("Notes").fill("Breakfast after training");
+  await page.getByRole("button", { name: "Save reading" }).click();
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Health journal", exact: true })
+    .click();
+  await expect(page.locator("tbody tr")).toHaveCount(2);
+  await expect(page.locator("tbody")).toContainText("72.4");
+  await expect(page.locator("tbody")).toContainText("112");
+  await expect(page.locator("tbody")).toContainText("Post gym");
+  await expect(page.locator("tbody")).toContainText("Breakfast after training");
+
+  await page.getByRole("button", { name: "Settings & backups" }).click();
+  const downloadEvent = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: "Export journal", exact: true })
+    .click();
+  const download = await downloadEvent;
+  const backup = JSON.parse(await readFile((await download.path())!, "utf8"));
+  expect(backup.workouts).toHaveLength(2);
+  expect(backup.health).toHaveLength(2);
+
+  await page.getByLabel("Import journal JSON backup").setInputFiles({
+    name: "original-journal.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(initialData())),
+  });
+  await expect(page.getByRole("dialog")).toContainText("1 workouts");
+  await page.getByRole("button", { name: "Replace & restore" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Health journal", exact: true })
+    .click();
+  await expect(page.locator("tbody tr")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Workout log/ }).click();
+  await expect(page.locator(".workout-row")).toHaveCount(1);
+  await page.getByRole("button", { name: /7 DEC The first of many/ }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete session" }).click();
+  await expect(page.locator(".workout-row")).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: /^Workout log/ }).click();
+  await expect(page.locator(".workout-row")).toHaveCount(0);
+  expect(runtimeErrors).toEqual([]);
+});
+
+test("exercise library filters and serves both equipment reference photos", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Exercise library", exact: true })
+    .click();
+  await expect(page.locator(".exercise-card")).toHaveCount(27);
+  await Promise.all(
+    exercises.flatMap((exercise) =>
+      [0, 1].map(async (position) => {
+        const response = await request.get(
+          exercise.image.replace("-0.jpg", `-${position}.jpg`),
+        );
+        expect(
+          response.ok(),
+          `${exercise.name} reference ${position + 1} is available`,
+        ).toBe(true);
+        expect(response.headers()["content-type"]).toContain("image/jpeg");
+      }),
+    ),
+  );
+  await page.getByRole("button", { name: "Cardio", exact: true }).click();
+  await expect(page.locator(".exercise-card")).toHaveCount(8);
+  await page.getByRole("textbox", { name: "Search exercises" }).fill("row");
+  await expect(page.locator(".exercise-card")).toHaveCount(1);
+  await page
+    .getByRole("button", { name: "View Rowing Machine", exact: true })
+    .click();
+  await expect(page.locator(".movement-photos img")).toHaveCount(2);
+  for (const src of await page
+    .locator(".movement-photos img")
+    .evaluateAll((images) =>
+      images.map((image) => image.getAttribute("src")!),
+    )) {
+    const response = await request.get(src);
+    expect(response.ok()).toBe(true);
+    expect(response.headers()["content-type"]).toContain("image/jpeg");
+  }
+  await page.getByRole("button", { name: "Add to a workout" }).click();
+  await expect(page.locator(".entry-name")).toContainText("Rowing Machine");
+});
+
+test("step-only walks can be saved, edited and backed up without fabricated minutes", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Log workout", exact: true }).click();
+  await page.getByLabel("Session name").fill("Step-count session");
+  await page.getByLabel("Choose an exercise").selectOption("walking");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByLabel("Steps", { exact: true }).fill("1000");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: /Step-count session/ }).click();
+  await expect(page.locator(".detail-exercise-value")).toContainText(
+    "1,000 steps",
+  );
+  await expect(page.locator(".detail-time-grid")).toContainText("60 min");
+  await page.getByRole("button", { name: "Edit session" }).click();
+  await expect(page.getByLabel("Steps", { exact: true })).toHaveValue("1000");
+  await page.getByLabel("Session name").fill("Updated step-count session");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await page.getByRole("button", { name: "Settings & backups" }).click();
+  const downloadEvent = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: "Export journal", exact: true })
+    .click();
+  const download = await downloadEvent;
+  const backup = JSON.parse(await readFile((await download.path())!, "utf8"));
+  const walk = backup.workouts.find(
+    (workout: { title: string }) =>
+      workout.title === "Updated step-count session",
+  );
+  expect(walk.entries[0].steps).toBe(1000);
+  expect(walk.entries[0].minutes).toBe(0);
+});
+
+test("all views fit desktop, tablet and phone, with daily guidance on mobile", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const width of [1440, 768, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const name of [
+      "Overview",
+      "Workout log",
+      "Exercise library",
+      "Health journal",
+      "Your coach",
+      "Progress",
+    ]) {
+      await page
+        .getByRole("navigation")
+        .getByRole("button", { name: new RegExp(`^${name}`) })
+        .click();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        `${name} fits ${width}px`,
+      ).toBe(true);
+      if (name === "Overview")
+        await expect(page.locator(".plan-card")).toBeVisible();
+    }
+    await page.getByRole("button", { name: "Open workspace settings" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Your space. Your data." }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      `Settings fits ${width}px`,
+    ).toBe(true);
+  }
+});
+
+test("private coaching setup, actual-workout feedback, edits and backups persist without fabricating records", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 7, 10));
+  await page.addInitScript((key) => {
+    if (!localStorage.getItem(key))
+      localStorage.setItem(
+        key,
+        JSON.stringify({ version: 1, workouts: [], health: [] }),
+      );
+  }, storageKey);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Build my personal program" }).click();
+  for (const day of ["Tuesday", "Thursday", "Saturday"])
+    await page.getByLabel(day, { exact: true }).check();
+  await page.getByLabel("Session budget (minutes)").fill("45");
+  await page.getByLabel("Show diabetes-specific safety reminders").check();
+  await page.getByRole("button", { name: "Save coaching profile" }).click();
+  await expect(page.locator(".coach-assessment")).toContainText("Foundation");
+  await expect(page.locator(".coach-assessment")).toContainText(
+    "6 preferred days · 3 planned strength days",
+  );
+  await expect(page.locator(".coach-safety")).toContainText(
+    "never adjusts food, medication, or workouts using glucose readings",
+  );
+  await expect(
+    page.getByRole("button", { name: "Move to Beginner" }),
+  ).toBeDisabled();
+  await expect(page.locator(".coach-stages article")).toHaveCount(5);
+  await expect(page.locator(".coach-session").first()).toContainText(
+    "2 × 10–12 reps",
+  );
+  await expect(page.locator(".coach-session").first()).toContainText(
+    "90–120 sec rest",
+  );
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  const suggestions = page.getByRole("region", {
+    name: /exercise suggestions/,
+  });
+  await expect(suggestions).toContainText("Full body A");
+  await expect(suggestions).toContainText("Leg Press");
+  await expect(suggestions.locator(".coach-movement")).toHaveCount(3);
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await expect(suggestions).toContainText("Full body A");
+  await suggestions.locator(".coach-movement").first().click();
+  await expect(page.getByRole("dialog")).toHaveAccessibleName(/Leg Press/);
+  await expect(page.locator(".movement-photos img")).toHaveCount(2);
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.reload();
+  await expect(suggestions).toContainText("45-minute session budget");
+  await page.getByRole("button", { name: "Log workout", exact: true }).click();
+  await page.getByLabel("Session name").fill("Coached practice");
+  await page.getByLabel("Choose an exercise").selectOption("leg-press");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByLabel("Sets", { exact: true }).fill("2");
+  await page.getByLabel("Reps", { exact: true }).fill("10");
+  await page
+    .getByLabel("Add coaching feedback (optional)", { exact: true })
+    .check();
+  await page.getByLabel("Session effort (1–10)").selectOption("6");
+  await page.getByLabel("Technique confidence").selectOption("learning");
+  await page.getByLabel("Recovery check").selectOption("ready");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await expect(suggestions).toContainText("No additional workout needed today");
+  await expect(suggestions).toHaveAccessibleName(
+    "Tomorrow’s exercise suggestions",
+  );
+  await expect(suggestions.locator(".plan-status")).toContainText(
+    "Tomorrow · Tue, Dec 8",
+  );
+  await expect(suggestions.locator(".coach-next-strength")).toContainText(
+    "NEXT STRENGTH",
+  );
+  await expect(suggestions.locator(".coach-next-strength")).toContainText(
+    "Lat Pulldown",
+  );
+  await page.getByRole("button", { name: "Your coach", exact: true }).click();
+  await expect(page.locator(".coach-readiness")).toContainText(
+    "0 / 6 reviewed strength days",
+  );
+  await page.getByRole("button", { name: /^Workout log/ }).click();
+  await page.getByRole("button", { name: /Coached practice/ }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Technique: still learning",
+  );
+  await page.getByRole("button", { name: "Edit session" }).click();
+  await expect(page.getByLabel("Session effort (1–10)")).toHaveValue("6");
+  await page.getByLabel("Technique confidence").selectOption("confident");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await page.getByRole("button", { name: "Your coach", exact: true }).click();
+  await expect(page.locator(".coach-readiness")).toContainText(
+    "1 / 6 reviewed strength days",
+  );
+  await page.getByRole("button", { name: "Edit profile" }).click();
+  await page.getByLabel("Session budget (minutes)").fill("50");
+  await page.getByRole("button", { name: "Save coaching profile" }).click();
+  await page.getByRole("button", { name: "Settings & backups" }).click();
+  const downloadEvent = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: "Export journal", exact: true })
+    .click();
+  const download = await downloadEvent;
+  const backup = JSON.parse(await readFile((await download.path())!, "utf8"));
+  expect(backup.coach.sessionMinutes).toBe(50);
+  expect(backup.coach.diabetes).toBe(true);
+  expect(backup.workouts).toHaveLength(1);
+  expect(backup.workouts[0].coachingStage).toBe("foundation");
+  expect(backup.workouts[0].feedback).toEqual({
+    effort: 6,
+    technique: "confident",
+    recovery: "ready",
+  });
+  for (const data of [initialData(), backup]) {
+    await page.getByLabel("Import journal JSON backup").setInputFiles({
+      name: "backup.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(data)),
+    });
+    await page.getByRole("button", { name: "Replace & restore" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  await page.reload();
+  await page.getByRole("button", { name: "Your coach", exact: true }).click();
+  await expect(page.locator(".coach-assessment")).toContainText("up to 50 min");
+  await expect(page.locator(".coach-readiness")).toContainText(
+    "1 / 6 reviewed strength days",
+  );
+});
+
+test("stage advancement requires both readiness evidence and explicit trainer-review confirmation", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 21, 10));
+  const data = initialData();
+  data.coach = sampleCoachProfile();
+  data.workouts = ["07", "09", "11", "14", "16", "18"].map((day) => ({
+    id: `reviewed-${day}`,
+    date: `2026-12-${day}`,
+    title: "Reviewed strength practice",
+    start: "08:00",
+    end: "09:00",
+    notes: "",
+    coachingStage: "foundation",
+    feedback: { effort: 7, technique: "confident", recovery: "ready" },
+    entries: [
+      { exerciseId: "chest-press", minutes: 0, sets: 2, reps: 12, weight: 5 },
+    ],
+  }));
+  await page.addInitScript(
+    ({ key, data }) => {
+      if (!localStorage.getItem(key))
+        localStorage.setItem(key, JSON.stringify(data));
+    },
+    { key: storageKey, data },
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Your coach", exact: true }).click();
+  await expect(page.locator(".coach-readiness")).toContainText(
+    "6 / 6 reviewed strength days · 2 / 2 weeks",
+  );
+  const advance = page.getByRole("button", {
+    name: "Move to Beginner",
+    exact: true,
+  });
+  await expect(advance).toBeDisabled();
+  await page
+    .getByLabel(/I have reviewed my technique and next-stage readiness/)
+    .check();
+  await expect(advance).toBeEnabled();
+  await advance.click();
+  await expect(page.locator(".coach-assessment h2")).toHaveText(
+    "Beginner · Build the base",
+  );
+  await expect(page.locator(".coach-readiness")).toContainText(
+    "0 / 12 reviewed strength days",
+  );
+  await expect(
+    page.getByRole("button", { name: "Move to Intermediate" }),
+  ).toBeDisabled();
+  await page.reload();
+  await page.getByRole("button", { name: "Your coach", exact: true }).click();
+  await expect(page.locator(".coach-assessment h2")).toHaveText(
+    "Beginner · Build the base",
+  );
+  await page.getByRole("button", { name: /^Workout log/ }).click();
+  await expect(page.locator(".workout-row")).toHaveCount(6);
+});
+
+test("personalized plans, roadmap and profile editor fit desktop and narrow phones", async ({
+  page,
+}) => {
+  const data = initialData();
+  data.coach = sampleCoachProfile();
+  await page.clock.setFixedTime(new Date(2026, 11, 8, 10));
+  await page.addInitScript(
+    ({ key, data }) => localStorage.setItem(key, JSON.stringify(data)),
+    { key: storageKey, data },
+  );
+  await page.goto("/");
+  for (const width of [1440, 768, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const view of ["Overview", "Your coach"]) {
+      await page
+        .getByRole("navigation")
+        .getByRole("button", { name: view, exact: true })
+        .click();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        `${view} fits ${width}px`,
+      ).toBe(true);
+    }
+    await page.getByRole("button", { name: "Edit profile" }).click();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      `Profile editor fits ${width}px`,
+    ).toBe(true);
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  }
+});
+
+test("exercise suggestions switch from today to tomorrow after logging, independently of the selected week", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 8, 10));
+  await page.addInitScript(
+    (key) =>
+      localStorage.setItem(
+        key,
+        JSON.stringify({ version: 1, workouts: [], health: [] }),
+      ),
+    storageKey,
+  );
+  await page.goto("/");
+  const suggestions = page.getByRole("region", {
+    name: /exercise suggestions/,
+  });
+  await expect(suggestions).toHaveAccessibleName(
+    "Today’s exercise suggestions",
+  );
+  await expect(suggestions).toBeVisible();
+  await expect(suggestions).toContainText("Optional beginner-friendly ideas");
+  await expect(suggestions.locator(".plan-movement")).toHaveCount(3);
+  await page.getByRole("button", { name: "Log workout", exact: true }).click();
+  await page.getByLabel("Choose an exercise").selectOption("cycle");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByLabel("Minutes", { exact: true }).fill("5");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await expect(suggestions).toContainText("No additional workout needed today");
+  await expect(suggestions).toHaveAccessibleName(
+    "Tomorrow’s exercise suggestions",
+  );
+  await expect(suggestions.locator(".plan-list-label")).toContainText(
+    "TOMORROW · Wed, Dec 9",
+  );
+  await expect(suggestions.locator(".plan-movement")).toHaveCount(3);
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await expect(suggestions).toContainText("No additional workout needed today");
+  await suggestions
+    .getByRole("button", { name: "View Stationary Cycle suggestion" })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveAccessibleName(
+    "Stationary Cycle",
+  );
+  await expect(page.locator(".movement-photos img")).toHaveCount(2);
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(suggestions).toBeVisible();
+  await expect(
+    suggestions.getByRole("button", { name: "View Walking suggestion" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("workout views show logs rather than active-time estimates, including untimed strength sessions", async ({
+  page,
+}) => {
+  const data = initialData();
+  data.workouts = [
+    {
+      id: "strength-only",
+      date: localDate(),
+      title: "Strength-only session",
+      start: "08:15",
+      end: "09:30",
+      notes: "",
+      entries: [
+        { exerciseId: "chest-press", minutes: 0, sets: 3, reps: 15, weight: 5 },
+      ],
+    },
+  ];
+  await page.addInitScript(
+    ({ key, data }) => localStorage.setItem(key, JSON.stringify(data)),
+    { key: storageKey, data },
+  );
+  await page.goto("/");
+  await expect(page.locator(".stats-grid .stat-card")).toHaveCount(3);
+  const day = page.getByRole("button", { name: /: 1 workout log$/ });
+  await expect(day).toBeVisible();
+  await day.click();
+  await expect(day).toHaveAttribute("aria-pressed", "true");
+  const removedMetrics =
+    /active time|active minutes|active movement|logged exercise time/i;
+  await expect(page.getByText(removedMetrics)).toHaveCount(0);
+  await page.getByRole("button", { name: /^Workout log/ }).click();
+  await expect(page.getByText(removedMetrics)).toHaveCount(0);
+  await page.getByRole("button", { name: /Strength-only session/ }).click();
+  await expect(page.locator(".detail-time-grid")).toContainText("75 min");
+  await expect(page.locator(".detail-exercise-value")).toHaveText(
+    "3 × 15 reps · 5 kg",
+  );
+  await expect(page.getByText(removedMetrics)).toHaveCount(0);
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Progress", exact: true }).click();
+  await expect(page.locator(".stats-grid .stat-card")).toHaveCount(3);
+  await expect(page.getByText(removedMetrics)).toHaveCount(0);
+});
+
+test("invalid backups do not overwrite records and storage failures are explicit", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings & backups" }).click();
+  await page.getByLabel("Import journal JSON backup").setInputFiles({
+    name: "invalid.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"version":1,"workouts":[{}],"health":[]}'),
+  });
+  await expect(page.getByRole("alert")).toContainText(
+    "not a valid Form journal",
+  );
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), storageKey),
+  ).toBeNull();
+  await page.getByRole("button", { name: "Dismiss error" }).click();
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("Test storage limit", "QuotaExceededError");
+    };
+  });
+  await page.getByRole("button", { name: "Log body weight" }).click();
+  await page
+    .getByRole("spinbutton", { name: "Weight in kilograms" })
+    .fill("72.4");
+  await page.getByRole("button", { name: "Save reading" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "could not be saved",
+  );
+  await expect(
+    page.getByRole("spinbutton", { name: "Weight in kilograms" }),
+  ).toHaveValue("72.4");
+});
+
+test("unreadable saved data is protected until an explicit restore", async ({
+  page,
+}) => {
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, "corrupt data"),
+    storageKey,
+  );
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText(
+    "Saving is disabled to protect it",
+  );
+  await page.getByRole("button", { name: "Log body weight" }).click();
+  await page
+    .getByRole("spinbutton", { name: "Weight in kilograms" })
+    .fill("72.4");
+  await page.getByRole("button", { name: "Save reading" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "could not be saved",
+  );
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), storageKey),
+  ).toBe("corrupt data");
+});
