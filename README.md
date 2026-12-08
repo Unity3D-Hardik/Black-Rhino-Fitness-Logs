@@ -23,11 +23,11 @@ The VS Code Live Server extension cannot run the project's root `index.html` dir
 
 ## Publish to GitHub Pages
 
-1. Push this project to a GitHub repository's `main` branch.
-2. In the repository's **Settings → Pages**, choose **GitHub Actions** as the source.
-3. The included deployment workflow tests, builds, and publishes the app. It can also be started manually from the Actions tab.
+1. Push this project to the repository's default branch (currently `Hardik_Shah`).
+2. In the repository's **Settings → Pages**, under **Build and deployment**, choose **GitHub Actions** as the source, not **Deploy from a branch**.
+3. The included deployment workflow tests, builds, and publishes the app on pushes to the default branch. After changing the Pages source, run **Deploy to GitHub Pages** from the **Actions** tab if a deployment has not started.
 
-Relative asset URLs support both project and root Pages sites. Navigation is in-page and does not require server rewrites.
+GitHub Pages must publish the workflow's built `dist` artifact, not the repository root: browsers cannot run the source TypeScript directly. Relative asset URLs support both project and root Pages sites. Navigation is in-page and does not require server rewrites.
 
 ## Privacy and backups
 
