@@ -1924,6 +1924,72 @@ td > small {
 .settings-card p.small-text {
   font-size: 9px;
 }
+.settings-card-body {
+  flex: 1;
+  min-width: 0;
+}
+.sheets-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  max-width: 560px;
+}
+.sheets-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #7f6a90;
+}
+.sheets-form label.coach-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+.sheets-form input[type="url"],
+.sheets-form input[type="password"] {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #fbfbfd;
+  color: #292b38;
+  font-size: 12px;
+}
+.sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  background: #f2eefb;
+  color: #6b45ba;
+  border: 1px solid #e4dcf7;
+}
+.sync-badge.synced {
+  background: #eef9f2;
+  color: #2b7a4b;
+  border-color: #d2eedc;
+}
+.sync-badge.error {
+  background: #fcf0f2;
+  color: #b4536b;
+  border-color: #edcfd7;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
 .danger-button {
   background: #fcf0f2;
   border: 1px solid #edcfd7;

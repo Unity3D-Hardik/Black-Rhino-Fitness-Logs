@@ -11,6 +11,7 @@ import {
   ChevronRight,
   CircleHelp,
   Clock3,
+  Cloud,
   Download,
   Droplet,
   Dumbbell,
@@ -20,6 +21,7 @@ import {
   Leaf,
   ListFilter,
   Plus,
+  RefreshCw,
   Search,
   Settings2,
   ShieldCheck,
@@ -57,6 +59,15 @@ import type {
   WorkoutFeedback,
 } from "./domain";
 import CoachPage, { DailyCoachCard } from "./CoachPanel";
+import {
+  defaultSheetsConfig,
+  isValidSyncUrl,
+  loadSheetsConfig,
+  pullFromSheet,
+  pushToSheet,
+  saveSheetsConfig,
+} from "./sheetsSync";
+import type { SheetsSyncConfig } from "./sheetsSync";
 
 type Page =
   | "Overview"
@@ -807,6 +818,21 @@ export default function App() {
   const [logRange, setLogRange] = useState<"all" | "week">("all");
   const [pendingImport, setPendingImport] = useState<AppData | null>(null);
   const [resetConfirm, setResetConfirm] = useState(false);
+  const [sheetsConfig, setSheetsConfig] =
+    useState<SheetsSyncConfig>(loadSheetsConfig);
+  const [sheetUrlDraft, setSheetUrlDraft] = useState(
+    () => loadSheetsConfig().url,
+  );
+  const [sheetKeyDraft, setSheetKeyDraft] = useState(
+    () => loadSheetsConfig().key,
+  );
+  const [sheetAutoDraft, setSheetAutoDraft] = useState(
+    () => loadSheetsConfig().autoSync,
+  );
+  const [syncStatus, setSyncStatus] = useState<
+    "idle" | "syncing" | "synced" | "error"
+  >("idle");
+  const [syncMessage, setSyncMessage] = useState("");
   const importRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (toast) {
@@ -814,6 +840,101 @@ export default function App() {
       return () => clearTimeout(timer);
     }
   }, [toast]);
+
+  async function syncPull(
+    cfg: SheetsSyncConfig,
+    showToast = false,
+  ): Promise<boolean> {
+    setSyncStatus("syncing");
+    setSyncMessage("Syncing from Google Sheet…");
+    try {
+      const result = await pullFromSheet(cfg);
+      const syncedAt = result.fetchedAt || new Date().toISOString();
+      const updatedCfg: SheetsSyncConfig = { ...cfg, lastSyncedAt: syncedAt };
+      saveSheetsConfig(updatedCfg);
+      setSheetsConfig(updatedCfg);
+      if (result.empty || !result.data) {
+        setSyncStatus("idle");
+        setSyncMessage(
+          "Connected, but the Google Sheet is empty. Click Push local → Sheet to upload your current workouts.",
+        );
+        if (showToast) {
+          setToast("Google Sheet is empty. Push local data to initialize it.");
+        }
+        return true;
+      }
+      localStorage.setItem(storageKey, JSON.stringify(result.data));
+      setData(result.data);
+      setStorageError("");
+      setError("");
+      setSyncStatus("synced");
+      setSyncMessage("Synced with Google Sheet.");
+      if (showToast) setToast("Synced latest workouts from Google Sheet.");
+      return true;
+    } catch (cause) {
+      const msg =
+        cause instanceof Error
+          ? cause.message
+          : "Could not reach Google Sheet.";
+      setSyncStatus("error");
+      setSyncMessage(msg);
+      if (showToast) setError(`Google Sheet sync failed: ${msg}`);
+      return false;
+    }
+  }
+
+  async function syncPush(
+    cfg: SheetsSyncConfig,
+    payload: AppData,
+    showToast = false,
+  ): Promise<boolean> {
+    setSyncStatus("syncing");
+    setSyncMessage("Saving to Google Sheet…");
+    try {
+      const result = await pushToSheet(cfg, payload);
+      const syncedAt = result.savedAt || new Date().toISOString();
+      const updatedCfg: SheetsSyncConfig = { ...cfg, lastSyncedAt: syncedAt };
+      saveSheetsConfig(updatedCfg);
+      setSheetsConfig(updatedCfg);
+      setSyncStatus("synced");
+      setSyncMessage("Synced with Google Sheet.");
+      if (showToast) setToast("Journal pushed to Google Sheet.");
+      return true;
+    } catch (cause) {
+      const msg =
+        cause instanceof Error
+          ? cause.message
+          : "Could not write to Google Sheet.";
+      setSyncStatus("error");
+      setSyncMessage(msg);
+      setError(`Saved on this device, but Google Sheet sync failed: ${msg}`);
+      return false;
+    }
+  }
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paramUrl = params.get("sheet")?.trim();
+    let activeCfg = sheetsConfig;
+    if (paramUrl && isValidSyncUrl(paramUrl)) {
+      activeCfg = { ...sheetsConfig, url: paramUrl };
+      saveSheetsConfig(activeCfg);
+      setSheetsConfig(activeCfg);
+      setSheetUrlDraft(paramUrl);
+      params.delete("sheet");
+      const nextSearch = params.toString();
+      window.history.replaceState(
+        {},
+        "",
+        `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`,
+      );
+    }
+    if (activeCfg.url && activeCfg.autoSync && !storageError) {
+      void syncPull(activeCfg, false);
+    }
+    // Run once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function save(next: AppData, message: string, restore = false): boolean {
     if (storageError && !restore) {
@@ -829,6 +950,9 @@ export default function App() {
       setStorageError("");
       setError("");
       setToast(message);
+      if (sheetsConfig.url && sheetsConfig.autoSync) {
+        void syncPush(sheetsConfig, valid, false);
+      }
       return true;
     } catch (cause) {
       setError(
@@ -1072,6 +1196,25 @@ export default function App() {
             <strong>{page}</strong>
           </div>
           <div className="topbar-right">
+            {sheetsConfig.url && (
+              <button
+                type="button"
+                className={`sync-badge ${syncStatus}`}
+                onClick={() => void syncPull(sheetsConfig, true)}
+                disabled={syncStatus === "syncing"}
+                title="Refresh workouts and health readings from your Google Sheet"
+              >
+                <RefreshCw
+                  size={13}
+                  className={syncStatus === "syncing" ? "spin" : ""}
+                />
+                {syncStatus === "syncing"
+                  ? "Syncing…"
+                  : syncStatus === "error"
+                    ? "Sync error · Retry"
+                    : "Sheet synced"}
+              </button>
+            )}
             <span className="private-badge">
               <ShieldCheck size={14} /> Private by design
             </span>
@@ -2200,6 +2343,130 @@ export default function App() {
 
           {page === "Settings" && (
             <div className="settings-stack">
+              <section className="panel settings-card">
+                <span className="stat-icon green">
+                  <Cloud size={23} />
+                </span>
+                <div className="settings-card-body">
+                  <h2>Google Sheets sync</h2>
+                  <p>
+                    Connect your private Google Sheet via Apps Script to access
+                    and edit your workouts from any browser or device. Your
+                    browser stays cached locally, and changes sync with your
+                    Sheet.
+                  </p>
+                  <div className="sheets-form">
+                    <label>
+                      Apps Script Web App URL
+                      <input
+                        type="url"
+                        value={sheetUrlDraft}
+                        onChange={(e) => setSheetUrlDraft(e.target.value)}
+                        placeholder="https://script.google.com/macros/s/.../exec"
+                      />
+                    </label>
+                    <label>
+                      Sync key <span className="optional">optional</span>
+                      <input
+                        type="password"
+                        value={sheetKeyDraft}
+                        onChange={(e) => setSheetKeyDraft(e.target.value)}
+                        placeholder="Optional passcode matching SYNC_KEY in Code.gs"
+                      />
+                    </label>
+                    <label className="coach-confirm">
+                      <input
+                        type="checkbox"
+                        checked={sheetAutoDraft}
+                        onChange={(e) => setSheetAutoDraft(e.target.checked)}
+                      />
+                      Automatically sync on load and when saving changes
+                    </label>
+                  </div>
+                  <div className="button-row">
+                    <button
+                      type="button"
+                      className="button primary"
+                      disabled={syncStatus === "syncing"}
+                      onClick={() => {
+                        if (!isValidSyncUrl(sheetUrlDraft)) {
+                          setError(
+                            "Enter a valid https:// Apps Script Web App URL.",
+                          );
+                          return;
+                        }
+                        const nextCfg: SheetsSyncConfig = {
+                          url: sheetUrlDraft.trim(),
+                          key: sheetKeyDraft,
+                          autoSync: sheetAutoDraft,
+                          ...(sheetsConfig.lastSyncedAt
+                            ? { lastSyncedAt: sheetsConfig.lastSyncedAt }
+                            : {}),
+                        };
+                        saveSheetsConfig(nextCfg);
+                        setSheetsConfig(nextCfg);
+                        void syncPull(nextCfg, true);
+                      }}
+                    >
+                      <RefreshCw size={16} /> Save & pull from Sheet
+                    </button>
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={syncStatus === "syncing"}
+                      onClick={() => {
+                        if (!isValidSyncUrl(sheetUrlDraft)) {
+                          setError(
+                            "Enter a valid https:// Apps Script Web App URL.",
+                          );
+                          return;
+                        }
+                        const nextCfg: SheetsSyncConfig = {
+                          url: sheetUrlDraft.trim(),
+                          key: sheetKeyDraft,
+                          autoSync: sheetAutoDraft,
+                          ...(sheetsConfig.lastSyncedAt
+                            ? { lastSyncedAt: sheetsConfig.lastSyncedAt }
+                            : {}),
+                        };
+                        saveSheetsConfig(nextCfg);
+                        setSheetsConfig(nextCfg);
+                        void syncPush(nextCfg, data, true);
+                      }}
+                    >
+                      <Upload size={16} /> Push local → Sheet
+                    </button>
+                    {sheetsConfig.url && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={syncStatus === "syncing"}
+                        onClick={() => {
+                          const cleared = defaultSheetsConfig();
+                          saveSheetsConfig(cleared);
+                          setSheetsConfig(cleared);
+                          setSheetUrlDraft("");
+                          setSheetKeyDraft("");
+                          setSheetAutoDraft(true);
+                          setSyncStatus("idle");
+                          setSyncMessage("");
+                          setToast("Google Sheets sync disconnected.");
+                        }}
+                      >
+                        Disconnect
+                      </button>
+                    )}
+                  </div>
+                  {(syncMessage || sheetsConfig.lastSyncedAt) && (
+                    <p className="small-text">
+                      {syncMessage ? `${syncMessage} ` : ""}
+                      {sheetsConfig.lastSyncedAt
+                        ? `Last synced: ${new Date(sheetsConfig.lastSyncedAt).toLocaleString()}`
+                        : ""}
+                    </p>
+                  )}
+                </div>
+              </section>
               <section className="panel settings-card">
                 <span className="stat-icon purple">
                   <ShieldCheck size={23} />

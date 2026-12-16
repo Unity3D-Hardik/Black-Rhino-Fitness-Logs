@@ -1090,3 +1090,83 @@ test("unreadable saved data is protected until an explicit restore", async ({
     await page.evaluate((key) => localStorage.getItem(key), storageKey),
   ).toBe("corrupt data");
 });
+
+test("google sheets sync pushes local logs, pulls updates, and auto-syncs new workouts", async ({
+  page,
+}) => {
+  const sheetUrl = "https://script.google.com/macros/s/test-sheet-id/exec";
+  let remoteData: Record<string, unknown> | null = null;
+  let postCount = 0;
+
+  await page.route(`${sheetUrl}*`, async (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      if (new URL(req.url()).searchParams.get("key") !== "1234") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ ok: false, error: "Invalid sync key." }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true,
+          empty: !remoteData,
+          data: remoteData,
+          fetchedAt: "2026-12-16T10:00:00.000Z",
+        }),
+      });
+      return;
+    }
+    const body = JSON.parse(req.postData() || "{}") as {
+      key?: string;
+      data?: Record<string, unknown>;
+    };
+    if (body.key !== "1234") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: false, error: "Invalid sync key." }),
+      });
+      return;
+    }
+    postCount += 1;
+    remoteData = body.data ?? null;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: true,
+        savedAt: "2026-12-16T10:01:00.000Z",
+      }),
+    });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings & backups" }).click();
+  await page.getByLabel("Apps Script Web App URL").fill(sheetUrl);
+  await page.getByLabel(/Sync key/).fill("1234");
+  await page.getByRole("button", { name: "Push local → Sheet" }).click();
+  await expect(page.getByText("Sheet synced")).toBeVisible();
+  expect(postCount).toBe(1);
+
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("button", { name: "Log workout", exact: true }).click();
+  await page.getByLabel("Session name").fill("Synced session");
+  await page.getByLabel("Choose an exercise").selectOption("cycle");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByLabel("Minutes", { exact: true }).fill("10");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await expect.poll(() => postCount).toBe(2);
+
+  // Simulate opening in a fresh browser with no localStorage workouts
+  await page.evaluate((key) => localStorage.removeItem(key), storageKey);
+  await page.reload();
+  await page.getByRole("button", { name: /^Workout log/ }).click();
+  await expect(
+    page.getByRole("button", { name: /Synced session/ }),
+  ).toBeVisible();
+});
