@@ -1495,30 +1495,212 @@ export function weekDates(date: string): string[] {
     return localDate(result);
   });
 }
+const suggestionFocuses: Array<{
+  id: string;
+  label: string;
+  primaryGroup: MuscleGroup;
+  groups: MuscleGroup[];
+  items: Array<{ exerciseId: string; guidance: string }>;
+}> = [
+  {
+    id: "back-biceps",
+    label: "Back & Biceps",
+    primaryGroup: "Back",
+    groups: ["Back", "Biceps"],
+    items: [
+      {
+        exerciseId: "lat-pulldown",
+        guidance: "Back · Biceps · 3 sets of 12, controlled pull",
+      },
+      {
+        exerciseId: "seated-row",
+        guidance: "Back · Biceps · 3 sets of 15, neutral spine",
+      },
+      {
+        exerciseId: "dumbbell-hammer-curl",
+        guidance: "Biceps · 3 sets of 15, steady elbows",
+      },
+    ],
+  },
+  {
+    id: "shoulders-arms",
+    label: "Shoulders & Arms",
+    primaryGroup: "Shoulders",
+    groups: ["Shoulders"],
+    items: [
+      {
+        exerciseId: "shoulder-press",
+        guidance: "Shoulders · Triceps · 3 sets of 12, light load",
+      },
+      {
+        exerciseId: "lateral-raise",
+        guidance: "Shoulders · 3 sets of 12–15, controlled raise",
+      },
+      {
+        exerciseId: "ez-barbell-preacher-curl",
+        guidance: "Biceps · 3 sets of 15, controlled lower",
+      },
+    ],
+  },
+  {
+    id: "legs-core",
+    label: "Legs & Core",
+    primaryGroup: "Legs",
+    groups: ["Legs"],
+    items: [
+      {
+        exerciseId: "goblet-squat",
+        guidance: "Quads · Glutes · 3 sets of 12–15, pain-free depth",
+      },
+      {
+        exerciseId: "sled-45-degrees-wide-stance-leg-press",
+        guidance: "Quads · Glutes · 3 sets of 10–12, controlled",
+      },
+      {
+        exerciseId: "hamstring-stretch",
+        guidance: "Hamstrings · Gentle mobility after legs",
+      },
+    ],
+  },
+  {
+    id: "chest-triceps",
+    label: "Chest & Triceps",
+    primaryGroup: "Chest",
+    groups: ["Chest", "Triceps"],
+    items: [
+      {
+        exerciseId: "dumbbell-incline-bench-press",
+        guidance: "Chest · Triceps · 3 sets of 12–15",
+      },
+      {
+        exerciseId: "cable-seated-chest-fly",
+        guidance: "Chest · 2–3 sets of 15–20, smooth control",
+      },
+      {
+        exerciseId: "triceps-pushdown",
+        guidance: "Triceps · 3 sets of 15, elbows tucked",
+      },
+    ],
+  },
+];
+
+export type SuggestionOption = {
+  id: string;
+  label: string;
+  primaryGroup: MuscleGroup;
+  recommended: boolean;
+  trainedOnLastDay: boolean;
+  items: Array<{ exerciseId: string; guidance: string }>;
+};
+
 export function suggestedPlan(workouts: Workout[], date: string) {
   const alreadyTrained = workouts.some((w) => w.date === date);
   const suggestionDate = parseDate(date);
   if (alreadyTrained) suggestionDate.setDate(suggestionDate.getDate() + 1);
+  const suggestionDateStr = localDate(suggestionDate);
+
+  const strengthWorkouts = workouts
+    .filter((w) => {
+      if (w.date >= suggestionDateStr) return false;
+      return w.entries.some((e) => {
+        const ex = exercises.find((x) => x.id === e.exerciseId);
+        return ex?.category === "Strength";
+      });
+    })
+    .sort((a, b) => `${b.date}${b.start}`.localeCompare(`${a.date}${a.start}`));
+
+  if (!strengthWorkouts.length) {
+    return {
+      completed: alreadyTrained,
+      date: suggestionDateStr,
+      title: alreadyTrained
+        ? "Workout logged. Recovery comes first."
+        : "Keep it light. Build the habit.",
+      subtitle: alreadyTrained
+        ? "No additional workout needed today. These optional ideas are for tomorrow."
+        : "Optional beginner-friendly ideas, not a required workout.",
+      items: [
+        { exerciseId: "cycle", guidance: "Easy pace, light resistance" },
+        {
+          exerciseId: "walking",
+          guidance: "Comfortable pace, indoors or outdoors",
+        },
+        {
+          exerciseId: "hip-flexor",
+          guidance: "Gentle mobility, without forcing a stretch",
+        },
+      ],
+      options: [] as SuggestionOption[],
+    };
+  }
+
+  const lastWorkout = strengthWorkouts[0]!;
+  const lastStrengthGroups = new Set<MuscleGroup>();
+  const lastTrainedDateByGroup = new Map<MuscleGroup, string>();
+
+  for (const w of strengthWorkouts) {
+    for (const e of w.entries) {
+      const ex = exercises.find((x) => x.id === e.exerciseId);
+      if (!ex || ex.category !== "Strength") continue;
+      for (const group of Object.keys(muscleGroups) as MuscleGroup[]) {
+        if (targetsMuscleGroup(ex, group)) {
+          if (w.date === lastWorkout.date) lastStrengthGroups.add(group);
+          const prev = lastTrainedDateByGroup.get(group);
+          if (!prev || w.date > prev) lastTrainedDateByGroup.set(group, w.date);
+        }
+      }
+    }
+  }
+
+  const scored = suggestionFocuses.map((focus, index) => {
+    const trainedOnLastDay = focus.groups.some((g) =>
+      lastStrengthGroups.has(g),
+    );
+    const mostRecentForFocus = focus.groups
+      .map((g) => lastTrainedDateByGroup.get(g) ?? "")
+      .sort()
+      .pop()!;
+    return { focus, trainedOnLastDay, mostRecentForFocus, index };
+  });
+
+  scored.sort((a, b) => {
+    if (a.trainedOnLastDay !== b.trainedOnLastDay) {
+      return a.trainedOnLastDay ? 1 : -1;
+    }
+    if (a.mostRecentForFocus !== b.mostRecentForFocus) {
+      return a.mostRecentForFocus.localeCompare(b.mostRecentForFocus);
+    }
+    return a.index - b.index;
+  });
+
+  const chosen = scored[0]!.focus;
+  const lastGroupsLabel = (
+    ["Chest", "Back", "Biceps", "Triceps", "Shoulders", "Legs"] as MuscleGroup[]
+  ).filter((g) => lastStrengthGroups.has(g));
+  const lastSummary = lastGroupsLabel.length
+    ? `${lastGroupsLabel.join(" & ")} on ${lastWorkout.date}`
+    : lastWorkout.title;
+
+  const options: SuggestionOption[] = scored.map((entry, idx) => ({
+    id: entry.focus.id,
+    label: entry.focus.label,
+    primaryGroup: entry.focus.primaryGroup,
+    recommended: idx === 0,
+    trainedOnLastDay: entry.trainedOnLastDay,
+    items: entry.focus.items,
+  }));
+
   return {
     completed: alreadyTrained,
-    date: localDate(suggestionDate),
+    date: suggestionDateStr,
     title: alreadyTrained
-      ? "Workout logged. Recovery comes first."
-      : "Keep it light. Build the habit.",
+      ? `Workout logged. Recovery comes first · Next focus: ${chosen.label}`
+      : `Suggested focus: ${chosen.label}`,
     subtitle: alreadyTrained
-      ? "No additional workout needed today. These optional ideas are for tomorrow."
-      : "Optional beginner-friendly ideas, not a required workout.",
-    items: [
-      { exerciseId: "cycle", guidance: "Easy pace, light resistance" },
-      {
-        exerciseId: "walking",
-        guidance: "Comfortable pace, indoors or outdoors",
-      },
-      {
-        exerciseId: "hip-flexor",
-        guidance: "Gentle mobility, without forcing a stretch",
-      },
-    ],
+      ? `No additional workout needed today. Based on your last session (${lastSummary}), here is an idea for tomorrow.`
+      : `Based on your last workout (${lastSummary}), these movements target well-rested muscle groups.`,
+    items: chosen.items,
+    options,
   };
 }
 

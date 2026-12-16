@@ -816,6 +816,9 @@ export default function App() {
   >("All readings");
   const [logSearch, setLogSearch] = useState("");
   const [logRange, setLogRange] = useState<"all" | "week">("all");
+  const [selectedSuggestionId, setSelectedSuggestionId] = useState<
+    string | null
+  >(null);
   const [pendingImport, setPendingImport] = useState<AppData | null>(null);
   const [resetConfirm, setResetConfirm] = useState(false);
   const [sheetsConfig, setSheetsConfig] =
@@ -1013,6 +1016,10 @@ export default function App() {
   const weight = latestHealth(data.health, "weight");
   const glucose = latestHealth(data.health, "glucose");
   const plan = suggestedPlan(data.workouts, localDate());
+  const activeSuggestion =
+    plan.options.find((opt) => opt.id === selectedSuggestionId) ??
+    plan.options[0];
+  const suggestionItems = activeSuggestion?.items ?? plan.items;
   const sessionDays = new Set(weekWorkouts.map((w) => w.date)).size;
   const firstDay = parseDate("2026-12-07");
   const journeyDay = Math.max(
@@ -1398,8 +1405,31 @@ export default function App() {
                         day: "numeric",
                       })}
                     </span>
+                    {plan.options.length > 0 && (
+                      <div
+                        className="plan-focus-pills"
+                        role="group"
+                        aria-label="Choose muscle group focus"
+                      >
+                        {plan.options.map((opt) => {
+                          const isActive = activeSuggestion?.id === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              className={`plan-focus-pill ${isActive ? "active" : ""}`}
+                              aria-pressed={isActive}
+                              onClick={() => setSelectedSuggestionId(opt.id)}
+                            >
+                              {opt.label}
+                              {opt.recommended ? " · Suggested" : ""}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                     <div className="plan-list">
-                      {plan.items.map((item, index) => {
+                      {suggestionItems.map((item, index) => {
                         const exercise = exercises.find(
                           (exercise) => exercise.id === item.exerciseId,
                         )!;
@@ -1430,6 +1460,21 @@ export default function App() {
                         );
                       })}
                     </div>
+                    {activeSuggestion && (
+                      <button
+                        type="button"
+                        className="text-button plan-browse-link"
+                        onClick={() => {
+                          setMuscleGroup(activeSuggestion.primaryGroup);
+                          setCategory("All exercises");
+                          setSearch("");
+                          navigate("Exercise library");
+                        }}
+                      >
+                        Browse all {activeSuggestion.label} exercises{" "}
+                        <ArrowRight size={14} />
+                      </button>
+                    )}
                     <div className="plan-footer">
                       <span>
                         General guidance, not a medical or trainer-prescribed
@@ -2442,7 +2487,12 @@ export default function App() {
                         className="button secondary"
                         disabled={syncStatus === "syncing"}
                         onClick={() => {
-                          const cleared = defaultSheetsConfig();
+                          const cleared: SheetsSyncConfig = {
+                            url: "",
+                            key: "",
+                            autoSync: true,
+                            disconnected: true,
+                          };
                           saveSheetsConfig(cleared);
                           setSheetsConfig(cleared);
                           setSheetUrlDraft("");

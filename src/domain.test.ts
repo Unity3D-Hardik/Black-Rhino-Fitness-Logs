@@ -122,6 +122,58 @@ test("exercise suggestions remain available after logging, with explicit recover
   assert.equal(logged.items.length, 3);
 });
 
+test("exercise suggestions rotate muscle groups based on recent strength workouts", () => {
+  const workouts: Workout[] = [
+    {
+      id: "w-legs",
+      date: "2026-12-12",
+      title: "Leg day",
+      start: "08:30",
+      end: "09:30",
+      notes: "",
+      entries: [
+        {
+          exerciseId: "goblet-squat",
+          minutes: 0,
+          sets: 3,
+          reps: 12,
+          weight: 0,
+        },
+      ],
+    },
+    {
+      id: "w-chest",
+      date: "2026-12-15",
+      title: "Chest & Triceps",
+      start: "08:30",
+      end: "10:00",
+      notes: "",
+      entries: [
+        {
+          exerciseId: "dumbbell-incline-bench-press",
+          minutes: 0,
+          sets: 3,
+          reps: 15,
+          weight: 7.5,
+        },
+        {
+          exerciseId: "triceps-pushdown",
+          minutes: 0,
+          sets: 3,
+          reps: 15,
+          weight: 20,
+        },
+      ],
+    },
+  ];
+  const plan = suggestedPlan(workouts, "2026-12-16");
+  assert.equal(plan.completed, false);
+  assert.match(plan.title, /Back & Biceps/);
+  assert.match(plan.subtitle, /2026-12-15/);
+  assert.equal(plan.items.length, 3);
+  assert.equal(plan.items[0]!.exerciseId, "lat-pulldown");
+});
+
 test("strength entries require complete sets and reps while supporting untimed sessions", () => {
   const data = initialData();
   data.workouts[0]!.entries = [

@@ -649,6 +649,40 @@ main {
   letter-spacing: 1px;
   color: #aa99b7;
 }
+.plan-focus-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.plan-focus-pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 500;
+  color: #7f6a90;
+  background: #f5f2fb;
+  border: 1px solid #e6dff5;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+.plan-focus-pill:hover {
+  background: #ece5fa;
+}
+.plan-focus-pill.active {
+  background: var(--purple);
+  color: #fff;
+  border-color: var(--purple);
+}
+.plan-browse-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  margin-bottom: 10px;
+}
 .plan-list {
   display: grid;
   gap: 5px;
