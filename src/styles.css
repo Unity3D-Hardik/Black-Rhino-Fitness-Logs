@@ -2,19 +2,26 @@
 
 :root {
   font-family: "DM Sans", sans-serif;
-  color: #292b38;
-  background: #f7f8fa;
+  color: #e6e8f0;
+  background: #0f1117;
+  color-scheme: dark;
   font-synthesis: none;
   font-weight: 400;
-  font-size: 13px;
-  --purple: #8260cf;
-  --purple-dark: #6b45ba;
-  --muted: #91929f;
-  --border: #ececf1;
+  font-size: 15px;
+  --purple: #6d48c5;
+  --purple-dark: #5b38b3;
+  --muted: #a6adc2;
+  --border: #272b3a;
+  --surface: #171a24;
+  --surface-elevated: #1e2230;
   --heading: "Manrope", sans-serif;
 }
 * {
   box-sizing: border-box;
+}
+html,
+body {
+  overflow-x: clip;
 }
 body {
   margin: 0;
@@ -579,6 +586,7 @@ main {
   background: #fff;
   border: 1px solid var(--border);
   border-radius: 9px;
+  overflow-x: clip;
 }
 .plan-card {
   padding: 21px 22px 0;
@@ -1766,7 +1774,10 @@ textarea::placeholder {
   margin-top: 23px;
 }
 .table-scroll {
-  overflow: auto;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 table {
   width: 100%;
@@ -3328,7 +3339,15 @@ td > small {
   }
   .main-shell {
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     margin-left: 0;
+    overflow-x: clip;
+  }
+  .main-shell main,
+  .main-shell .panel {
+    min-width: 0;
+    max-width: 100%;
   }
   .topbar {
     height: 58px;
@@ -3347,6 +3366,15 @@ td > small {
   }
   .topbar-right {
     gap: 10px;
+  }
+  .sync-badge {
+    padding: 4px 8px;
+    font-size: 9px;
+    gap: 4px;
+  }
+  .trend-compare {
+    padding: 7px 9px;
+    gap: 6px 12px;
   }
   .header-divider {
     display: none;
@@ -4425,4 +4453,571 @@ td > small {
       height: 145px;
     }
   }
+}
+
+/* Dark theme surfaces, text, controls, and charts */
+body,
+.app-shell,
+.main-shell {
+  background: #0f1117;
+  color: #e6e8f0;
+}
+.sidebar {
+  background: #141720;
+  border-color: var(--border);
+}
+.sidebar .nav-item {
+  color: #b4b9cb;
+}
+.sidebar .nav-item:hover {
+  background: #1c202e;
+  color: #f2f4fa;
+}
+.sidebar .nav-item.active {
+  background: #231e38;
+  color: #c9b5ff;
+}
+.journey-card,
+.sidebar-profile {
+  background: #181c28;
+  border-color: var(--border);
+}
+.journey-card strong,
+.journey-card b,
+.sidebar-profile strong {
+  color: #f0f2f8;
+}
+.journey-card p,
+.journey-since,
+.sidebar-profile div > span,
+.workspace-label {
+  color: #a6adc2;
+}
+.nav-count {
+  background: #252a3b;
+  color: #d6daea;
+}
+.topbar {
+  background: rgba(15, 17, 23, 0.9);
+  border-color: var(--border);
+  backdrop-filter: blur(10px);
+}
+.breadcrumb,
+.private-badge {
+  color: #b4bad0;
+}
+.breadcrumb strong {
+  color: #f0f2f8;
+}
+.header-divider {
+  background: var(--border);
+}
+.topbar .avatar,
+.sidebar-profile .avatar {
+  background: #2b2347;
+  color: #e8dfff;
+  border: 1px solid #453870;
+}
+.panel,
+.stat-card,
+.exercise-card,
+.health-card,
+.coach-card,
+.guidance-card,
+.settings-card,
+.modal,
+.muscle-browser {
+  background: #171a24;
+  border-color: var(--border);
+  color: #e6e8f0;
+}
+.hero-card {
+  background-color: #161925;
+  background-image:
+    linear-gradient(
+      90deg,
+      rgba(15, 17, 23, 0.95) 0%,
+      rgba(23, 26, 36, 0.88) 55%,
+      rgba(23, 26, 36, 0.72) 100%
+    ),
+    url("https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=1200&q=85");
+  border-color: var(--border);
+}
+.hero-badge {
+  background: #241e38;
+  color: #dfd3ff;
+  border: 1px solid #3c315e;
+}
+.hero-content h2,
+.hero-day strong {
+  color: #f4f6fc;
+}
+.hero-content p,
+.hero-note,
+.hero-day,
+.hero-day > span {
+  color: #c2c8da;
+}
+.tiny-spark {
+  color: #cbb8ff;
+}
+.soft-tag {
+  background: #241e38;
+  color: #dfd3ff;
+}
+.library-banner {
+  background: #181c28;
+  border-color: var(--border);
+}
+.library-banner h2,
+.library-banner b,
+.library-banner strong {
+  color: #f2f4fa;
+}
+.library-banner p,
+.library-banner span,
+.library-count {
+  color: #b4bad0;
+}
+.muscle-browser h3,
+.muscle-browser p {
+  color: #d4d8e8;
+}
+.muscle-browser span.count,
+.muscle-pill .count,
+.form-section-title .count {
+  background: #262b3d;
+  color: #e4ddff;
+}
+.log-summary > div,
+.workout-date {
+  background: #1e2230;
+  border-color: var(--border);
+}
+.log-summary strong,
+.workout-date strong {
+  color: #f2f4fa;
+}
+.log-summary span,
+.workout-date span {
+  color: #b4bad0;
+}
+.reading-type.weight {
+  background: #241e38;
+  color: #dcd0ff;
+}
+.reading-type.glucose {
+  background: #301b22;
+  color: #f5b3c4;
+}
+.disclaimer-card {
+  background: #181c28;
+  border-color: var(--border);
+}
+.disclaimer-card strong {
+  color: #f0f2f8;
+}
+.disclaimer-card p {
+  color: #b4bad0;
+}
+.category-tag {
+  background: #1e2230;
+  color: #e4ddff;
+  border: 1px solid #33394f;
+}
+.modal::backdrop {
+  background: rgba(5, 7, 12, 0.78);
+}
+.modal-header {
+  border-color: var(--border);
+}
+h1,
+h2,
+h3,
+.page-heading h1,
+.section-heading h2,
+.settings-card h2,
+.stat-value,
+.big-reading,
+.coach-profile-form h2 {
+  color: #f2f4fa;
+}
+.page-heading p,
+.section-heading p,
+.settings-card p,
+.stat-detail,
+.small-text,
+.muted-copy,
+.coach-profile-form p {
+  color: #aeb5c9;
+}
+.coach-profile-form legend,
+.coach-profile-form label,
+.form label,
+.workout-entry label {
+  color: #d6daea;
+}
+.button.primary {
+  background: var(--purple);
+  color: #ffffff;
+}
+.button.primary:hover {
+  background: var(--purple-dark);
+}
+.button.secondary,
+.icon-button,
+.filter-pill,
+.muscle-pill,
+.plan-focus-pill,
+.week-nav button,
+.context-chip {
+  background: #1e2230;
+  border-color: #2c3144;
+  color: #d4d8e8;
+}
+.button.secondary:hover,
+.icon-button:hover,
+.filter-pill:hover,
+.muscle-pill:hover,
+.plan-focus-pill:hover,
+.week-nav button:hover,
+.context-chip:hover {
+  background: #262b3d;
+  color: #ffffff;
+}
+.filter-pill.active,
+.muscle-pill.active,
+.plan-focus-pill.active {
+  background: var(--purple-dark);
+  border-color: var(--purple);
+  color: #ffffff;
+}
+.plan-status {
+  background: #211c33;
+  color: #cbb8ff;
+}
+.plan-status.completed {
+  background: #162920;
+  color: #8fd6ae;
+}
+.plan-movement,
+.workout-row,
+.workout-entry,
+.detail-exercise,
+.coach-movement,
+.coach-feedback {
+  background: #1c202d;
+  border-color: var(--border);
+  color: #e6e8f0;
+}
+.plan-movement:hover,
+.workout-row:hover {
+  background: #222738;
+  border-color: #3a3f57;
+}
+.plan-movement small,
+.workout-row span,
+.detail-exercise small,
+.coach-movement small {
+  color: #9aa0b4;
+}
+.brand-dot {
+  color: #b79eff;
+}
+.text-button {
+  color: #c4b0ff;
+}
+.text-button:hover {
+  color: #e4ddff;
+}
+.summary-strip > span {
+  background: #1c202d;
+  border-color: var(--border);
+  color: #d6daea;
+}
+.summary-strip strong {
+  color: #f4f6fc;
+}
+.medical-note {
+  background: #181c28;
+  border-color: var(--border);
+  color: #b4bad0;
+}
+.medical-note strong {
+  color: #f0f2f8;
+}
+.medical-note p {
+  color: #aeb5c9;
+}
+.day-pill {
+  background: #1c202d;
+  border-color: var(--border);
+  color: #c2c8da;
+}
+.day-pill .day-name,
+.day-pill .training-count,
+.day-pill .day-mark {
+  color: #b4bad0;
+}
+.day-pill .day-number.today {
+  background: #2b2347;
+  color: #e8dfff;
+}
+.day-pill.done {
+  background: #1a2d24;
+  border-color: #2b5440;
+  color: #9be0ba;
+}
+.day-pill[aria-pressed="true"] {
+  border-color: #b79eff;
+}
+.add-session {
+  background: #1c202d;
+  border-color: #32384e;
+  color: #d6daea;
+}
+.add-session:hover {
+  background: #232839;
+  color: #ffffff;
+}
+.streak-callout,
+.start-note {
+  background: #1c202d;
+  border-color: var(--border);
+  color: #d6daea;
+}
+.streak-callout strong,
+.start-note strong {
+  color: #f2f4fa;
+}
+.muscle-browser h3 {
+  color: #f0f2f8;
+}
+.muscle-browser button,
+.category-tabs button {
+  background: #1e2230;
+  border-color: #2c3144;
+  color: #d6daea;
+}
+.muscle-browser button:hover,
+.category-tabs button:hover {
+  background: #262b3d;
+  color: #ffffff;
+}
+.muscle-browser button.selected,
+.category-tabs button.selected {
+  background: var(--purple);
+  border-color: #9b7cf0;
+  color: #ffffff;
+}
+.exercise-card,
+.exercise-card h3,
+.exercise-card-body h3,
+.exercise-card-bottom,
+.exercise-card-bottom > span,
+.exercise-muscles,
+.muscle-browser h3,
+.muscle-browser p {
+  color: #e6e8f0;
+}
+.exercise-card-bottom > span,
+.exercise-muscles {
+  color: #aeb5c9;
+  font-size: 12px;
+}
+.coach-profile-form label,
+.coach-days label,
+.coach-days span,
+.coach-confirm,
+.coach-page label {
+  color: #e6e8f0;
+  font-size: 13px;
+}
+.main-shell .hero-card .hero-day,
+.main-shell .hero-card .hero-day > span,
+.main-shell .page-footer,
+.main-shell .page-footer span,
+.main-shell .page-footer button,
+.main-shell .stat-card .stat-detail,
+.main-shell .workout-row span,
+.main-shell .exercise-card-bottom > span,
+.main-shell th,
+.main-shell td {
+  font-size: 12px;
+}
+.main-shell .button,
+.main-shell .hero-button,
+.main-shell .category-tabs button,
+.main-shell .muscle-browser button {
+  font-size: 13px;
+}
+.form input,
+.form select,
+.form textarea,
+.search-field input,
+.section-toolbar select,
+.sheets-form input[type="url"],
+.sheets-form input[type="password"] {
+  background: #11141c;
+  border-color: #2c3144;
+  color: #eef0f7;
+}
+.form input::placeholder,
+.form textarea::placeholder,
+.search-field input::placeholder {
+  color: #6c7288;
+}
+.search-field,
+.week-nav {
+  background: #141720;
+  border-color: var(--border);
+}
+thead {
+  background: #1c202d;
+  color: #b4b9cb;
+}
+th,
+td {
+  border-color: var(--border);
+  color: #e6e8f0;
+}
+tbody tr:hover {
+  background: #1b1f2c;
+}
+.trend-compare {
+  background: #1c202d;
+  border-color: var(--border);
+}
+.trend-compare-item {
+  color: #b4b9cb;
+}
+.trend-compare-item strong {
+  color: #f2f4fa;
+}
+.trend-delta.down {
+  background: #172e22;
+  color: #82dba6;
+}
+.trend-delta.up {
+  background: #2f201b;
+  color: #f0a17e;
+}
+.trend-delta.neutral {
+  background: #241e38;
+  color: #cbb8ff;
+}
+.trend-point-label {
+  fill: #a9b0c6;
+}
+.trend-point-label.current {
+  fill: #f2f4fa;
+}
+.trend-chart svg path[stroke="#ececf3"] {
+  stroke: #2a2f40;
+}
+.sync-badge {
+  background: #241e38;
+  color: #cbb8ff;
+  border-color: #382e57;
+}
+.sync-badge.synced {
+  background: #162920;
+  color: #8fd6ae;
+  border-color: #274a39;
+}
+.sync-badge.error {
+  background: #301b22;
+  color: #f09bb0;
+  border-color: #4d2935;
+}
+.toast {
+  background: #1e2230;
+  color: #f2f4fa;
+  border: 1px solid #33394f;
+}
+.error-banner,
+.form-error {
+  background: #2e1920;
+  border-color: #542836;
+  color: #f5a9bc;
+}
+.danger-button {
+  background: #2e1920;
+  border-color: #542836;
+  color: #f09bb0;
+}
+.danger-button:hover {
+  background: #3d212b;
+}
+/* Keep anatomical exercise illustrations on clean light frames for clarity */
+.exercise-image,
+.movement-photos img,
+.detail-exercise img,
+.coach-movement img,
+.suggestion-thumb {
+  background: #ffffff;
+  border-radius: 8px;
+}
+.page-footer {
+  border-color: var(--border);
+  color: #9ea5ba;
+}
+
+/* Minimum readable font-size floor across UI labels */
+.workspace-label,
+.nav-count,
+.journey-since,
+.eyebrow,
+.hero-badge,
+.soft-tag,
+.plan-list-label,
+.workout-date span,
+.library-count,
+.private-badge,
+.small-text,
+.settings-card p.small-text,
+.plan-focus-pill,
+.category-tag,
+.section-eyebrow,
+.hero-day,
+.hero-day > span,
+.page-footer,
+.page-footer button,
+.trend-compare-item small,
+.trend-compare-item span,
+.trend-delta,
+.muscle-browser span.count,
+.chapter-badge,
+.chapter-count {
+  font-size: 11px;
+}
+.journey-card p,
+.journey-card b,
+.sidebar-profile strong,
+.sidebar-profile div > span,
+.plan-movement small,
+.workout-row span,
+.settings-card p,
+.stat-detail,
+.stat-label,
+.form label,
+.workout-entry label,
+.button,
+.hero-button,
+.button.secondary.small,
+.breadcrumb,
+.breadcrumb strong,
+.library-banner p,
+.library-banner b,
+.category-tabs button,
+.muscle-browser button,
+.trend-compare-item,
+.progress-banner p,
+.hero-content p,
+.plan-card > p {
+  font-size: 13px;
+}
+.trend-axis-label,
+.trend-point-label {
+  font-size: 9px;
 }

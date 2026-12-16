@@ -787,7 +787,7 @@ function Trend({
               </span>
             </span>
             <span
-              className={`trend-delta ${delta === 0 ? "neutral" : delta! < 0 ? "down" : "up"}`}
+              className={`trend-delta ${kind === "glucose" || delta === 0 ? "neutral" : delta! < 0 ? "down" : "up"}`}
             >
               {delta === 0
                 ? "No change"
@@ -849,7 +849,11 @@ function Trend({
             <g
               key={p.entry.id}
               className="trend-point"
+              tabIndex={0}
+              role="button"
+              aria-label={`${p.entry.value} ${unit} on ${formatDate(p.entry.date)}`}
               onMouseEnter={() => setActiveIndex(p.index)}
+              onFocus={() => setActiveIndex(p.index)}
               onClick={() => setActiveIndex(p.index)}
             >
               <title>{`${p.entry.value} ${unit} on ${formatDate(p.entry.date)}`}</title>
@@ -871,7 +875,7 @@ function Trend({
                   {p.entry.value}
                 </text>
               )}
-              {(points.length <= 5 || p.index === 0 || isLast || isPrev) && (
+              {(points.length <= 4 || p.index === 0 || isLast) && (
                 <text
                   x={p.x}
                   y="102"
@@ -1061,8 +1065,9 @@ export default function App() {
       return false;
     }
   }
-  const saveWorkout = (workout: Workout) =>
-    save(
+  const saveWorkout = (workout: Workout) => {
+    setSelectedSuggestionId(null);
+    return save(
       {
         ...data,
         workouts: [
@@ -1074,6 +1079,7 @@ export default function App() {
       },
       "Workout saved. One step stronger!",
     );
+  };
   const saveHealth = (entry: HealthEntry) =>
     save(
       { ...data, health: [...data.health, entry] },
