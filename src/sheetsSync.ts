@@ -3,6 +3,8 @@ import type { AppData } from "./domain";
 
 export const sheetsConfigKey = "form-journal-sheets-v1";
 
+const envDefaultUrl = (import.meta.env.VITE_SHEETS_WEBAPP_URL ?? "").trim();
+
 export type SheetsSyncConfig = {
   url: string;
   key: string;
@@ -12,7 +14,7 @@ export type SheetsSyncConfig = {
 
 export function defaultSheetsConfig(): SheetsSyncConfig {
   return {
-    url: "",
+    url: envDefaultUrl,
     key: "",
     autoSync: true,
   };
@@ -24,7 +26,7 @@ export function loadSheetsConfig(): SheetsSyncConfig {
     if (!raw) return defaultSheetsConfig();
     const parsed = JSON.parse(raw) as Partial<SheetsSyncConfig>;
     return {
-      url: typeof parsed.url === "string" ? parsed.url.trim() : "",
+      url: typeof parsed.url === "string" ? parsed.url.trim() : envDefaultUrl,
       key: typeof parsed.key === "string" ? parsed.key : "",
       autoSync: typeof parsed.autoSync === "boolean" ? parsed.autoSync : true,
       ...(typeof parsed.lastSyncedAt === "string" && parsed.lastSyncedAt

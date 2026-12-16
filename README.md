@@ -33,6 +33,7 @@ GitHub Pages must publish the workflow's built `dist` artifact, not the reposito
 
 - Journal records, optional coaching profiles, and workout feedback are cached in this browser profile's local storage (`form-journal-v1`). They are not written to GitHub.
 - **Google Sheets sync (optional)**: To manage and view your logs across any browser or device, deploy `google-apps-script/Code.gs` as a Web App in your Google Sheet (**Extensions → Apps Script → Deploy → New deployment → Web app**, Execute as **Me**, Who has access **Anyone**). Paste the Web App URL (and optional `SYNC_KEY`) into **Settings & backups → Google Sheets sync**.
+  - To pre-configure the Web App URL for all browsers/devices without committing it to git, add `VITE_SHEETS_WEBAPP_URL` to `.env.local` locally and as a GitHub Actions secret/variable (`VITE_SHEETS_WEBAPP_URL`) for GitHub Pages builds. Never commit `SYNC_KEY` to a public repository.
   - **Push local → Sheet** uploads your current browser logs to the `Workouts`, `WorkoutEntries`, `Health`, and `CoachProfile` tabs.
   - **Save & pull from Sheet** loads the latest data from the Sheet (including edits made directly in Google Sheets).
   - With auto-sync enabled, saving, editing, or deleting in the app automatically pushes to your Sheet.
