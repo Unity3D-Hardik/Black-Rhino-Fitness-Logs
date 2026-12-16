@@ -37,9 +37,11 @@ import {
   exercises,
   initialData,
   localDate,
+  muscleGroups,
   parseDate,
   storageKey,
   suggestedPlan,
+  targetsMuscleGroup,
   validateData,
   weekDates,
 } from "./domain";
@@ -49,6 +51,7 @@ import type {
   CoachProfile,
   Exercise,
   HealthEntry,
+  MuscleGroup,
   Workout,
   WorkoutEntry,
   WorkoutFeedback,
@@ -794,6 +797,9 @@ export default function App() {
   const [category, setCategory] = useState<Category | "All exercises">(
     "All exercises",
   );
+  const [muscleGroup, setMuscleGroup] = useState<MuscleGroup | "All muscles">(
+    "All muscles",
+  );
   const [healthFilter, setHealthFilter] = useState<
     "All readings" | "weight" | "glucose"
   >("All readings");
@@ -902,6 +908,15 @@ export default function App() {
   const saveCoach = (coach: CoachProfile) =>
     save({ ...data, coach }, "Coaching profile saved privately.");
   const viewHealth = () => navigate("Health journal");
+  const filteredExercises = exercises.filter(
+    (exercise) =>
+      (category === "All exercises" || exercise.category === category) &&
+      (muscleGroup === "All muscles" ||
+        targetsMuscleGroup(exercise, muscleGroup)) &&
+      `${exercise.name} ${exercise.muscle}`
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+  );
 
   function ExerciseCard({ exercise }: { exercise: Exercise }) {
     return (
@@ -926,7 +941,7 @@ export default function App() {
             <ArrowUpRight size={17} />
           </span>
           {exercise.photoNote && (
-            <span className="reference-note">Stationary bike reference</span>
+            <span className="reference-note">Reference image</span>
           )}
         </button>
         <div className="exercise-card-body">
@@ -937,7 +952,7 @@ export default function App() {
             </button>
           </h3>
           <div className="exercise-card-bottom">
-            <span>Learn the movement</span>
+            <span>View movement reference</span>
             <button
               className="add-circle"
               aria-label={`Log ${exercise.name}`}
@@ -1719,6 +1734,39 @@ export default function App() {
                   <b>One stronger you.</b>
                 </span>
               </div>
+              <section
+                className="muscle-browser"
+                aria-labelledby="muscle-browser-title"
+              >
+                <div>
+                  <h3 id="muscle-browser-title">Browse by muscle group</h3>
+                  <p>
+                    Choose an area to explore exercises. Some movements work
+                    more than one group.
+                  </p>
+                </div>
+                <div
+                  className="muscle-filters"
+                  role="group"
+                  aria-label="Muscle group"
+                >
+                  {(
+                    [
+                      "All muscles",
+                      ...(Object.keys(muscleGroups) as MuscleGroup[]),
+                    ] as const
+                  ).map((group) => (
+                    <button
+                      key={group}
+                      className={muscleGroup === group ? "selected" : ""}
+                      aria-pressed={muscleGroup === group}
+                      onClick={() => setMuscleGroup(group)}
+                    >
+                      {group}
+                    </button>
+                  ))}
+                </div>
+              </section>
               <div className="filter-toolbar">
                 <div
                   className="filter-tabs"
@@ -1731,6 +1779,7 @@ export default function App() {
                     <button
                       key={item}
                       className={category === item ? "selected" : ""}
+                      aria-pressed={category === item}
                       onClick={() => setCategory(item)}
                     >
                       {item}
@@ -1752,60 +1801,35 @@ export default function App() {
               </div>
               <div className="results-caption">
                 <span>
-                  {
-                    exercises.filter(
-                      (e) =>
-                        (category === "All exercises" ||
-                          e.category === category) &&
-                        `${e.name} ${e.muscle}`
-                          .toLowerCase()
-                          .includes(search.toLowerCase()),
-                    ).length
-                  }{" "}
-                  movements to make your own
+                  {filteredExercises.length} movements to make your own
                 </span>
                 <span>
-                  <ListFilter size={14} /> Beginner-friendly guidance
+                  <ListFilter size={14} /> Movement guidance
                 </span>
               </div>
               <div className="exercise-grid">
-                {exercises
-                  .filter(
-                    (e) =>
-                      (category === "All exercises" ||
-                        e.category === category) &&
-                      `${e.name} ${e.muscle}`
-                        .toLowerCase()
-                        .includes(search.toLowerCase()),
-                  )
-                  .map((exercise) => (
-                    <ExerciseCard key={exercise.id} exercise={exercise} />
-                  ))}
+                {filteredExercises.map((exercise) => (
+                  <ExerciseCard key={exercise.id} exercise={exercise} />
+                ))}
               </div>
-              {!exercises.some(
-                (e) =>
-                  (category === "All exercises" || e.category === category) &&
-                  `${e.name} ${e.muscle}`
-                    .toLowerCase()
-                    .includes(search.toLowerCase()),
-              ) && (
+              {filteredExercises.length === 0 && (
                 <Empty
                   icon={<Search size={28} />}
                   title="Let’s try another search."
-                  text="Search by exercise name or muscle group, or choose another category."
+                  text="Try another search, muscle group, or exercise category."
                 />
               )}
               <p className="library-disclaimer">
                 <CircleHelp size={15} /> Equipment models vary. The air-cycle
                 entry uses a stationary-bike reference, clearly labeled. Ask
                 your trainer to identify equipment and demonstrate correct
-                setup. Movement photos:{" "}
+                setup. Some movement photos:{" "}
                 <a
                   href="https://github.com/yuhonas/free-exercise-db"
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Free Exercise DB (public domain)
+                  Free Exercise DB (image rights unverified)
                 </a>
                 .
               </p>
@@ -2337,27 +2361,37 @@ export default function App() {
           eyebrow={`${modal.exercise.category.toUpperCase()} · ${modal.exercise.muscle.toUpperCase()}`}
           onClose={() => setModal(null)}
         >
-          <div className="movement-photos">
+          <div
+            className={`movement-photos${modal.exercise.combinedImage ? " combined" : ""}`}
+          >
             <figure>
               <img
                 src={modal.exercise.image}
                 alt={
                   modal.exercise.photoNote ??
-                  `${modal.exercise.name}, position one`
+                  (modal.exercise.combinedImage
+                    ? `${modal.exercise.name}, movement reference`
+                    : `${modal.exercise.name}, position one`)
                 }
               />
-              <figcaption>01 / Movement reference</figcaption>
+              <figcaption>
+                {modal.exercise.combinedImage
+                  ? "Movement reference"
+                  : "01 / Movement reference"}
+              </figcaption>
             </figure>
-            <figure>
-              <img
-                src={modal.exercise.image.replace("-0.jpg", "-1.jpg")}
-                alt={
-                  modal.exercise.photoNote ??
-                  `${modal.exercise.name}, position two`
-                }
-              />
-              <figcaption>02 / Alternate position</figcaption>
-            </figure>
+            {!modal.exercise.combinedImage && (
+              <figure>
+                <img
+                  src={modal.exercise.image.replace("-0.jpg", "-1.jpg")}
+                  alt={
+                    modal.exercise.photoNote ??
+                    `${modal.exercise.name}, position two`
+                  }
+                />
+                <figcaption>02 / Alternate position</figcaption>
+              </figure>
+            )}
           </div>
           <div className="exercise-details">
             <p>{modal.exercise.description}</p>

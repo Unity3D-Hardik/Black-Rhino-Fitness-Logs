@@ -105,7 +105,7 @@ test("workouts and contextual health check-ins persist, edit, export and restore
   expect(runtimeErrors).toEqual([]);
 });
 
-test("exercise library filters and serves both equipment reference photos", async ({
+test("exercise library filters and serves its reference images", async ({
   page,
   request,
 }) => {
@@ -113,18 +113,21 @@ test("exercise library filters and serves both equipment reference photos", asyn
   await page
     .getByRole("button", { name: "Exercise library", exact: true })
     .click();
-  await expect(page.locator(".exercise-card")).toHaveCount(27);
+  await expect(page.locator(".exercise-card")).toHaveCount(exercises.length);
   await Promise.all(
     exercises.flatMap((exercise) =>
-      [0, 1].map(async (position) => {
-        const response = await request.get(
-          exercise.image.replace("-0.jpg", `-${position}.jpg`),
-        );
+      (exercise.combinedImage
+        ? [exercise.image]
+        : [exercise.image, exercise.image.replace("-0.jpg", "-1.jpg")]
+      ).map(async (src) => {
+        const response = await request.get(src);
         expect(
           response.ok(),
-          `${exercise.name} reference ${position + 1} is available`,
+          `${exercise.name} reference ${src} is available`,
         ).toBe(true);
-        expect(response.headers()["content-type"]).toContain("image/jpeg");
+        expect(response.headers()["content-type"]).toMatch(
+          /^image\/(jpeg|webp|gif)/,
+        );
       }),
     ),
   );
@@ -147,6 +150,485 @@ test("exercise library filters and serves both equipment reference photos", asyn
   }
   await page.getByRole("button", { name: "Add to a workout" }).click();
   await expect(page.locator(".entry-name")).toContainText("Rowing Machine");
+});
+
+test("muscle groups combine with category and search and show movement photos", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Exercise library", exact: true })
+    .click();
+  const groups = page.getByRole("group", { name: "Muscle group" });
+  await groups.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(
+    groups.getByRole("button", { name: "Back", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  for (const name of [
+    "Lat Pulldown",
+    "Seated Cable Row",
+    "Shoulder Rolls",
+    "Cat–Cow Stretch",
+  ]) {
+    await expect(
+      page.getByRole("button", { name: `View ${name}`, exact: true }),
+    ).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Strength", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "View Seated Cable Row" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "View Shoulder Rolls" }),
+  ).toHaveCount(0);
+  await page.getByLabel("Search exercises").fill("lat");
+  await expect(
+    page.getByRole("button", {
+      name: "View Cable Close-Grip Front Lat Pulldown",
+    }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "View Lat Pulldown", exact: true })
+    .click();
+  await expect(page.locator(".movement-photos img")).toHaveCount(1);
+  await expect(page.locator(".movement-photos img").first()).toHaveAttribute(
+    "src",
+    /cable-bar-lateral-pulldown\.webp$/,
+  );
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByLabel("Search exercises").fill("");
+  await groups.getByRole("button", { name: "Biceps", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "View Dumbbell Biceps Curl" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "View Chest Press Machine" }),
+  ).toHaveCount(0);
+  await groups.getByRole("button", { name: "Chest", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "View Chest Press Machine" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "View Dumbbell Biceps Curl" }),
+  ).toHaveCount(0);
+  await groups.getByRole("button", { name: "Triceps", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "View Triceps Pushdown" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "View Dumbbell Biceps Curl" }),
+  ).toHaveCount(0);
+  await page.getByLabel("Search exercises").fill("no matching exercise");
+  await expect(page.locator(".exercise-card")).toHaveCount(0);
+  await expect(page.getByText("Let’s try another search.")).toBeVisible();
+  await page.getByLabel("Search exercises").fill("");
+  await groups.getByRole("button", { name: "Legs", exact: true }).click();
+  for (const name of [
+    "Leg Press",
+    "Seated Leg Curl",
+    "Leg Extension",
+    "Goblet Squat",
+    "Standing Calf Raise",
+    "Dumbbell Romanian Deadlift",
+  ]) {
+    await expect(
+      page.getByRole("button", { name: `View ${name}`, exact: true }),
+    ).toBeVisible();
+  }
+  await groups.getByRole("button", { name: "All muscles" }).click();
+  await page.getByRole("button", { name: /^All exercises/ }).click();
+  await expect(page.locator(".exercise-card")).toHaveCount(exercises.length);
+});
+
+test("shared exercises appear once in every relevant muscle group", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Exercise library", exact: true })
+    .click();
+  const groups = page.getByRole("group", { name: "Muscle group" });
+  for (const [group, names] of [
+    [
+      "Chest",
+      [
+        "Chest Press Machine",
+        "Barbell Bench Press",
+        "Barbell Close-Grip Bench Press",
+        "Diamond Push-Up",
+        "Triceps Dip",
+        "Dumbbell Bench Press",
+        "Dumbbell Pullover",
+        "Push-Up",
+      ],
+    ],
+    [
+      "Triceps",
+      [
+        "Chest Press Machine",
+        "Barbell Bench Press",
+        "Barbell Close-Grip Bench Press",
+        "Diamond Push-Up",
+        "Triceps Dip",
+        "Dumbbell Bench Press",
+        "Push-Up",
+      ],
+    ],
+    [
+      "Shoulders",
+      [
+        "Chest Press Machine",
+        "Barbell Bench Press",
+        "Barbell Close-Grip Bench Press",
+        "Diamond Push-Up",
+        "Triceps Dip",
+        "Floor Triceps Dip",
+        "Dumbbell Bench Press",
+        "Dumbbell Pullover",
+        "Push-Up",
+        "Lat Pulldown",
+        "Seated Cable Row",
+        "Chin-Up",
+        "Forearm Plank",
+      ],
+    ],
+    [
+      "Back",
+      [
+        "Lat Pulldown",
+        "Seated Cable Row",
+        "Chin-Up",
+        "Rowing Machine",
+        "Dumbbell Pullover",
+        "Barbell Deadlift",
+        "Barbell Romanian Deadlift",
+      ],
+    ],
+    [
+      "Biceps",
+      ["Lat Pulldown", "Seated Cable Row", "Chin-Up", "Rowing Machine"],
+    ],
+    [
+      "Legs",
+      [
+        "Rowing Machine",
+        "Air Cycle",
+        "Elliptical / Cross Trainer",
+        "Barbell Deadlift",
+        "Barbell Romanian Deadlift",
+        "Barbell Front Squat",
+      ],
+    ],
+    [
+      "Full body",
+      ["Rowing Machine", "Air Cycle", "Elliptical / Cross Trainer"],
+    ],
+    ["Core", ["Forearm Plank", "Push-Up", "Barbell Front Squat"]],
+  ] as const) {
+    await groups.getByRole("button", { name: group, exact: true }).click();
+    for (const name of names) {
+      await expect(
+        page.getByRole("button", { name: `View ${name}`, exact: true }),
+      ).toHaveCount(1);
+    }
+  }
+  await groups.getByRole("button", { name: "Biceps", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "View Chest Press Machine", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("leg illustrations reuse matching exercises and preserve distinct variations", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Exercise library", exact: true })
+    .click();
+  await page
+    .getByRole("group", { name: "Muscle group" })
+    .getByRole("button", { name: "Legs", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "View Seated Leg Curl", exact: true }),
+  ).toHaveCount(1);
+  for (const [name, image] of [
+    ["Barbell Deadlift", "barbell-deadlift.webp"],
+    ["Goblet Squat", "dumbbell-goblet-squat.webp"],
+    ["Leg Extension", "lever-leg-extension.webp"],
+    ["Standing Calf Raise", "standing-calf-raise.webp"],
+    ["Lying Leg Curl", "lever-lying-leg-curl.webp"],
+    [
+      "45-Degree Wide-Stance Leg Press",
+      "sled-45-degrees-wide-stance-leg-press.jpg",
+    ],
+  ]) {
+    await page
+      .getByRole("button", { name: `View ${name}`, exact: true })
+      .click();
+    const illustration = page.locator(".movement-photos img");
+    await expect(illustration).toHaveCount(1);
+    await expect(illustration).toHaveAttribute("src", `./exercises/${image}`);
+    await expect
+      .poll(() =>
+        illustration.evaluate((img: HTMLImageElement) => img.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    await page.getByRole("button", { name: "Close dialog" }).click();
+  }
+  await page
+    .getByRole("button", { name: "View Lying Leg Curl", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Add to a workout" }).click();
+  await page.getByLabel("Session name").fill("Leg practice");
+  await page.getByLabel("Sets", { exact: true }).fill("2");
+  await page.getByLabel("Reps", { exact: true }).fill("10");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: /Leg practice/ }).click();
+  await expect(page.locator(".detail-exercise")).toContainText(
+    "Lying Leg Curl",
+  );
+});
+
+test("chest illustrations reuse existing exercises and can be logged", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Exercise library", exact: true })
+    .click();
+  await page
+    .getByRole("group", { name: "Muscle group" })
+    .getByRole("button", { name: "Chest", exact: true })
+    .click();
+  for (const [name, image] of [
+    ["Chest Press Machine", "lever-chest-press.webp"],
+    ["Barbell Bench Press", "barbell-bench-press.webp"],
+    ["Lever Pec Deck Fly", "lever-pec-deck-fly.webp"],
+    [
+      "Dumbbell One-Arm Decline Chest Press",
+      "dumbbell-one-arm-decline-chest-press.jpg",
+    ],
+  ]) {
+    await page
+      .getByRole("button", { name: `View ${name}`, exact: true })
+      .click();
+    const illustration = page.locator(".movement-photos img");
+    await expect(illustration).toHaveCount(1);
+    await expect(illustration).toHaveAttribute("src", `./exercises/${image}`);
+    await expect
+      .poll(() =>
+        illustration.evaluate((img: HTMLImageElement) => img.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    await page.getByRole("button", { name: "Close dialog" }).click();
+  }
+  await page
+    .getByRole("button", {
+      name: "View Dumbbell One-Arm Decline Chest Press",
+      exact: true,
+    })
+    .click();
+  await page.getByRole("button", { name: "Add to a workout" }).click();
+  await page.getByLabel("Session name").fill("Chest practice");
+  await page.getByLabel("Sets", { exact: true }).fill("2");
+  await page.getByLabel("Reps", { exact: true }).fill("10");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: /Chest practice/ }).click();
+  await expect(page.locator(".detail-exercise")).toContainText(
+    "Dumbbell One-Arm Decline Chest Press",
+  );
+});
+
+test("triceps illustrations include existing exercises and can be logged", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Exercise library", exact: true })
+    .click();
+  await page
+    .getByRole("group", { name: "Muscle group" })
+    .getByRole("button", { name: "Triceps", exact: true })
+    .click();
+  for (const [name, image] of [
+    ["Triceps Pushdown", "cable-pushdown.webp"],
+    [
+      "Dumbbell Overhead Triceps Extension",
+      "dumbbell-standing-triceps-extension.webp",
+    ],
+    [
+      "EZ-Bar Seated Triceps Extension",
+      "ez-barbell-seated-triceps-extension.jpg",
+    ],
+  ]) {
+    await page
+      .getByRole("button", { name: `View ${name}`, exact: true })
+      .click();
+    const illustration = page.locator(".movement-photos img");
+    await expect(illustration).toHaveCount(1);
+    await expect(illustration).toHaveAttribute("src", `./exercises/${image}`);
+    await expect
+      .poll(() =>
+        illustration.evaluate((img: HTMLImageElement) => img.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    await page.getByRole("button", { name: "Close dialog" }).click();
+  }
+  await page
+    .getByRole("button", { name: "View Barbell Bench Press", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Add to a workout" }).click();
+  await page.getByLabel("Session name").fill("Triceps practice");
+  await page.getByLabel("Sets", { exact: true }).fill("2");
+  await page.getByLabel("Reps", { exact: true }).fill("10");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: /Triceps practice/ }).click();
+  await expect(page.locator(".detail-exercise")).toContainText(
+    "Barbell Bench Press",
+  );
+});
+
+test("back and biceps images appear in the right groups and can be logged", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Exercise library", exact: true })
+    .click();
+  const groups = page.getByRole("group", { name: "Muscle group" });
+  await groups.getByRole("button", { name: "Back", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "View Barbell Bent-Arm Pullover",
+      exact: true,
+    })
+    .click();
+  await expect(page.locator(".movement-photos img")).toHaveAttribute(
+    "src",
+    /barbell-bent-arm-pullover\.jpg$/,
+  );
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await groups.getByRole("button", { name: "Biceps", exact: true }).click();
+  await page
+    .getByRole("button", { name: "View Dumbbell Biceps Curl", exact: true })
+    .click();
+  await expect(page.locator(".movement-photos img")).toHaveCount(1);
+  await expect(page.locator(".movement-photos img")).toHaveAttribute(
+    "src",
+    /dumbbell-biceps-curl\.webp$/,
+  );
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page
+    .getByRole("button", {
+      name: "View Cable Incline Biceps Curl",
+      exact: true,
+    })
+    .click();
+  await expect(page.locator(".movement-photos img")).toHaveAttribute(
+    "src",
+    /cable-incline-biceps-curl\.jpg$/,
+  );
+  await page.getByRole("button", { name: "Add to a workout" }).click();
+  await page.getByLabel("Session name").fill("Biceps practice");
+  await page.getByLabel("Sets", { exact: true }).fill("2");
+  await page.getByLabel("Reps", { exact: true }).fill("10");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: /Biceps practice/ }).click();
+  await expect(page.locator(".detail-exercise")).toContainText(
+    "Cable Incline Biceps Curl",
+  );
+});
+
+test("new shoulder exercises and updated references can be viewed and logged", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Exercise library", exact: true })
+    .click();
+  await page
+    .getByRole("group", { name: "Muscle group" })
+    .getByRole("button", { name: "Shoulders" })
+    .click();
+  await page
+    .getByRole("button", { name: "View Cable Lateral Raise", exact: true })
+    .click();
+  await expect(page.locator(".movement-photos img")).toHaveAttribute(
+    "src",
+    /cable-lateral-raise\.webp$/,
+  );
+  await page.getByRole("button", { name: "Add to a workout" }).click();
+  await page.getByLabel("Session name").fill("Cable practice");
+  await page.getByLabel("Minutes", { exact: true }).fill("5");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: /Cable practice/ }).click();
+  await expect(page.locator(".detail-exercise")).toContainText(
+    "Cable Lateral Raise",
+  );
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page
+    .getByRole("button", { name: "Exercise library", exact: true })
+    .click();
+  await page.getByLabel("Search exercises").fill("seated cable row");
+  await page.getByRole("button", { name: "View Seated Cable Row" }).click();
+  await expect(page.locator(".movement-photos img")).toHaveCount(1);
+  await expect(page.locator(".movement-photos img")).toHaveAttribute(
+    "src",
+    /cable-seated-row\.webp$/,
+  );
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByLabel("Search exercises").fill("forearm plank");
+  await page.getByRole("button", { name: "View Forearm Plank" }).click();
+  await expect(page.locator(".movement-photos img")).toHaveAttribute(
+    "src",
+    /front-plank\.webp$/,
+  );
+});
+
+test("shoulder illustrations appear in the library and can be logged", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Exercise library", exact: true })
+    .click();
+  await page
+    .getByRole("group", { name: "Muscle group" })
+    .getByRole("button", { name: "Shoulders" })
+    .click();
+  for (const name of [
+    "Dumbbell Front Raise",
+    "Dumbbell Incline Y Raise",
+    "Dumbbell Reverse Fly",
+    "Dumbbell Rear Delt Raise",
+    "Dumbbell Rear Delt Fly",
+    "Dumbbell Shrug",
+    "Dumbbell Upright Row",
+    "Dumbbell Arnold Press",
+  ]) {
+    await expect(
+      page.getByRole("button", { name: `View ${name}`, exact: true }),
+    ).toBeVisible();
+  }
+  await page
+    .getByRole("button", { name: "View Dumbbell Lateral Raise" })
+    .click();
+  await expect(page.locator(".movement-photos img")).toHaveCount(1);
+  await expect(page.locator(".movement-photos img")).toHaveAttribute(
+    "src",
+    /dumbbell-lateral-raise\.webp$/,
+  );
+  await page.getByRole("button", { name: "Add to a workout" }).click();
+  await expect(page.locator(".entry-name")).toContainText(
+    "Dumbbell Lateral Raise",
+  );
 });
 
 test("step-only walks can be saved, edited and backed up without fabricated minutes", async ({

@@ -1,6 +1,6 @@
 # Form — personal fitness journal
 
-A responsive, static React + TypeScript app designed for GitHub Pages. Includes workout creation/editing/deletion, a searchable 27-movement library, body-weight and contextual blood-sugar logs, progress views, and JSON backup/restore.
+A responsive, static React + TypeScript app designed for GitHub Pages. Includes workout creation/editing/deletion, a searchable exercise library, body-weight and contextual blood-sugar logs, progress views, and JSON backup/restore.
 
 The original session is included accurately: **December 7, 2026, 8:00–9:05 AM**, with 10 minutes cycling, 10 minutes air cycling, 3 minutes rowing, and 5 minutes elliptical. Each exercise keeps its entered duration; the full session is **65 minutes, including breaks**. No health readings are invented.
 
@@ -40,6 +40,8 @@ GitHub Pages must publish the workflow's built `dist` artifact, not the reposito
 
 ## Exercise and health guidance
 
+Open **Exercise library** to browse the available movements by muscle group, exercise category, or search; these filters can be combined. Movements that work multiple muscle groups appear under each relevant group but remain a single exercise in workout logs. Each exercise card opens movement-reference images with a description and form tip, and can be added to a workout.
+
 The homepage shows **Today's exercise suggestions** until a workout is logged for the current local day, then switches to **Tomorrow's exercise suggestions**, labeled with the next calendar date. This is independent of the selected log-calendar week and does not skip tomorrow if it is a rest day. Choose **Build my personal program** or **Your coach** to save an optional private profile: goal, preferred days, session budget, previous experience, coaching style, safety reminders, and restrictions. Once configured, the coach replaces the introductory hero at the top of the homepage, with a specific next-strength preview even on recovery days. Without a profile, optional introductory movement ideas remain available.
 
 The coach provides named exercises with reference photos, working sets, rep ranges, rest, form cues, and conservative effort guidance. Foundation and Beginner use alternating full-body A/B sessions with up to three nonconsecutive strength days; additional preferred gym days are easy cardio/mobility, not extra lifting. Later stages use an upper/lower split with at most four strength days. Shorter time budgets reduce volume; longer budgets are not quotas to fill. Recorded loads are explicitly historical references, not prescribed starting weights or automatic increases.
@@ -60,6 +62,6 @@ Walking and other entries can also record a step count, with or without a durati
 
 ## Image credits
 
-The 54 bundled reference images come from [Free Exercise DB](https://github.com/yuhonas/free-exercise-db), distributed under its [public-domain Unlicense](https://github.com/yuhonas/free-exercise-db/blob/main/LICENSE.md). Two reference positions are provided per movement. The air-cycle entry explicitly labels its stationary-bike reference; walking uses a labeled treadmill reference and can also be logged outdoors. Equipment designs differ by gym. Personal reference photos are not bundled or published. The cover uses a freely available [Unsplash photograph](https://images.unsplash.com/photo-1517836357463-d25dfeac3438).
+Some bundled reference images come from [Free Exercise DB](https://github.com/yuhonas/free-exercise-db). Its maintainers state that the exercise data is public domain, but the image rights are unverified; review ownership before publishing or distributing the images. Exercise illustrations were provided by the user; confirm their license terms before redistribution. The air-cycle entry explicitly labels its stationary-bike reference; walking uses a labeled treadmill reference and can also be logged outdoors. Equipment designs differ by gym. The cover uses a freely available [Unsplash photograph](https://images.unsplash.com/photo-1517836357463-d25dfeac3438).
 
 Run `npm run format` to format source files.
