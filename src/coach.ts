@@ -247,8 +247,8 @@ export function coachSession(
     : scheduled.indexOf(dayIndex(date)) % 2;
   const ids = earlyStage
     ? sequence === 0
-      ? ["leg-press", "chest-press", "seated-row", "biceps-curl"]
-      : ["leg-press", "lat-pulldown", "shoulder-press", "leg-curl"]
+      ? ["sled-45-degrees-wide-stance-leg-press", "chest-press", "seated-row", "biceps-curl"]
+      : ["sled-45-degrees-wide-stance-leg-press", "lat-pulldown", "shoulder-press", "leg-curl"]
     : sequence === 0
       ? [
           "chest-press",
@@ -257,7 +257,7 @@ export function coachSession(
           "lateral-raise",
           "biceps-curl",
         ]
-      : ["leg-press", "leg-curl", "leg-extension", "calf-raise", "plank"];
+      : ["sled-45-degrees-wide-stance-leg-press", "leg-curl", "leg-extension", "calf-raise", "plank"];
   const stage = stageDetails[profile.stage];
   const sets =
     profile.sessionMinutes <= 40 ? Math.min(stage.sets, 2) : stage.sets;

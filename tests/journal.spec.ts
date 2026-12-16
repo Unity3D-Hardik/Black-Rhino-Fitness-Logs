@@ -225,7 +225,6 @@ test("muscle groups combine with category and search and show movement photos", 
   await page.getByLabel("Search exercises").fill("");
   await groups.getByRole("button", { name: "Legs", exact: true }).click();
   for (const name of [
-    "Leg Press",
     "Seated Leg Curl",
     "Leg Extension",
     "Goblet Squat",
@@ -313,7 +312,7 @@ test("shared exercises appear once in every relevant muscle group", async ({
       "Legs",
       [
         "Rowing Machine",
-        "Air Cycle",
+        "Cycle Cross Trainer",
         "Elliptical / Cross Trainer",
         "Barbell Deadlift",
         "Barbell Romanian Deadlift",
@@ -322,7 +321,7 @@ test("shared exercises appear once in every relevant muscle group", async ({
     ],
     [
       "Full body",
-      ["Rowing Machine", "Air Cycle", "Elliptical / Cross Trainer"],
+      ["Rowing Machine", "Cycle Cross Trainer", "Elliptical / Cross Trainer"],
     ],
     ["Core", ["Forearm Plank", "Push-Up", "Barbell Front Squat"]],
   ] as const) {
@@ -746,19 +745,19 @@ test("private coaching setup, actual-workout feedback, edits and backups persist
     name: /exercise suggestions/,
   });
   await expect(suggestions).toContainText("Full body A");
-  await expect(suggestions).toContainText("Leg Press");
+  await expect(suggestions).toContainText("45-Degree Wide-Stance Leg Press");
   await expect(suggestions.locator(".coach-movement")).toHaveCount(3);
   await page.getByRole("button", { name: "Previous week" }).click();
   await expect(suggestions).toContainText("Full body A");
   await suggestions.locator(".coach-movement").first().click();
-  await expect(page.getByRole("dialog")).toHaveAccessibleName(/Leg Press/);
+  await expect(page.getByRole("dialog")).toHaveAccessibleName(/45-Degree Wide-Stance Leg Press/);
   await expect(page.locator(".movement-photos img")).toHaveCount(2);
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.reload();
   await expect(suggestions).toContainText("45-minute session budget");
   await page.getByRole("button", { name: "Log workout", exact: true }).click();
   await page.getByLabel("Session name").fill("Coached practice");
-  await page.getByLabel("Choose an exercise").selectOption("leg-press");
+  await page.getByLabel("Choose an exercise").selectOption("sled-45-degrees-wide-stance-leg-press");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByLabel("Sets", { exact: true }).fill("2");
   await page.getByLabel("Reps", { exact: true }).fill("10");
@@ -978,7 +977,7 @@ test("exercise suggestions switch from today to tomorrow after logging, independ
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(suggestions).toBeVisible();
   await expect(
-    suggestions.getByRole("button", { name: "View Walking suggestion" }),
+    suggestions.getByRole("button", { name: "View Outdoor Walking suggestion" }),
   ).toBeVisible();
   expect(
     await page.evaluate(

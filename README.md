@@ -67,6 +67,6 @@ Walking and other entries can also record a step count, with or without a durati
 
 ## Image credits
 
-Some bundled reference images come from [Free Exercise DB](https://github.com/yuhonas/free-exercise-db). Its maintainers state that the exercise data is public domain, but the image rights are unverified; review ownership before publishing or distributing the images. Exercise illustrations were provided by the user; confirm their license terms before redistribution. The air-cycle entry explicitly labels its stationary-bike reference; walking uses a labeled treadmill reference and can also be logged outdoors. Equipment designs differ by gym. The cover uses a freely available [Unsplash photograph](https://images.unsplash.com/photo-1517836357463-d25dfeac3438).
+Some bundled reference images come from [Free Exercise DB](https://github.com/yuhonas/free-exercise-db). Its maintainers state that the exercise data is public domain, but the image rights are unverified; review ownership before publishing or distributing the images. Exercise illustrations were provided by the user; confirm their license terms before redistribution. The Cycle Cross Trainer entry uses the provided cycle cross trainer illustration; Outdoor Walking uses the provided walking illustration. Equipment designs differ by gym. The cover uses a freely available [Unsplash photograph](https://images.unsplash.com/photo-1517836357463-d25dfeac3438).
 
 Run `npm run format` to format source files.

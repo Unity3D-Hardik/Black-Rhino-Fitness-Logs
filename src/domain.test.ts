@@ -228,7 +228,7 @@ test("six-day beginner programs alternate three full-body days with easy days an
   assert.ok(
     result.session.movements.some(
       (item) =>
-        item.exerciseId === "leg-press" &&
+        item.exerciseId === "sled-45-degrees-wide-stance-leg-press" &&
         item.prescription.includes("2 × 10–12"),
     ),
   );

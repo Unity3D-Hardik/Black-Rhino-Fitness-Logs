@@ -2111,8 +2111,8 @@ export default function App() {
                 />
               )}
               <p className="library-disclaimer">
-                <CircleHelp size={15} /> Equipment models vary. The air-cycle
-                entry uses a stationary-bike reference, clearly labeled. Ask
+                <CircleHelp size={15} /> Equipment models vary. The cycle cross trainer
+                entry uses an exercise reference. Ask
                 your trainer to identify equipment and demonstrate correct
                 setup. Some movement photos:{" "}
                 <a
