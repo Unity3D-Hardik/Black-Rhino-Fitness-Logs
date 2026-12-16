@@ -4533,30 +4533,50 @@ body,
 }
 .hero-card {
   background-color: #161925;
+  border: 1px solid #342b4c;
+  border-radius: 14px;
+}
+.hero-photo {
   background-image:
     linear-gradient(
-      90deg,
-      rgba(15, 17, 23, 0.95) 0%,
-      rgba(23, 26, 36, 0.88) 55%,
-      rgba(23, 26, 36, 0.72) 100%
+      105deg,
+      rgba(28, 22, 43, 0.98) 0%,
+      rgba(23, 26, 36, 0.92) 43%,
+      rgba(23, 26, 36, 0.62) 67%,
+      rgba(15, 17, 23, 0.2) 100%
     ),
+    linear-gradient(135deg, rgba(109, 72, 197, 0.48), transparent 62%),
     url("https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=1200&q=85");
-  border-color: var(--border);
 }
 .hero-badge {
   background: #241e38;
   color: #dfd3ff;
   border: 1px solid #3c315e;
 }
+.hero-badge > span {
+  background: #b69cff;
+}
 .hero-content h2,
 .hero-day strong {
   color: #f4f6fc;
+}
+.hero-content h2 > span {
+  color: #c5adff;
 }
 .hero-content p,
 .hero-note,
 .hero-day,
 .hero-day > span {
   color: #c2c8da;
+}
+.hero-button {
+  background: #6d48c5;
+  border-color: #9b7cf0;
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(109, 72, 197, 0.3);
+}
+.hero-button:hover {
+  background: #7d5bd1;
 }
 .tiny-spark {
   color: #cbb8ff;
