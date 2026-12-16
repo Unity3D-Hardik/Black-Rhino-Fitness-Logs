@@ -10,6 +10,7 @@ export type SheetsSyncConfig = {
   key: string;
   autoSync: boolean;
   lastSyncedAt?: string;
+  disconnected?: boolean;
 };
 
 export function defaultSheetsConfig(): SheetsSyncConfig {
@@ -25,10 +26,13 @@ export function loadSheetsConfig(): SheetsSyncConfig {
     const raw = localStorage.getItem(sheetsConfigKey);
     if (!raw) return defaultSheetsConfig();
     const parsed = JSON.parse(raw) as Partial<SheetsSyncConfig>;
+    const savedUrl = typeof parsed.url === "string" ? parsed.url.trim() : "";
+    const resolvedUrl = savedUrl || (parsed.disconnected ? "" : envDefaultUrl);
     return {
-      url: typeof parsed.url === "string" ? parsed.url.trim() : envDefaultUrl,
+      url: resolvedUrl,
       key: typeof parsed.key === "string" ? parsed.key : "",
       autoSync: typeof parsed.autoSync === "boolean" ? parsed.autoSync : true,
+      ...(parsed.disconnected ? { disconnected: true } : {}),
       ...(typeof parsed.lastSyncedAt === "string" && parsed.lastSyncedAt
         ? { lastSyncedAt: parsed.lastSyncedAt }
         : {}),
