@@ -1170,3 +1170,45 @@ test("google sheets sync pushes local logs, pulls updates, and auto-syncs new wo
     page.getByRole("button", { name: /Synced session/ }),
   ).toBeVisible();
 });
+
+test("body weight chart compares previous and current check-ins with dates and change", async ({
+  page,
+}) => {
+  const data = initialData();
+  data.health = [
+    {
+      id: "w1",
+      date: "2026-12-08",
+      time: "08:00",
+      kind: "weight",
+      value: 72.4,
+      context: "",
+      notes: "",
+    },
+    {
+      id: "w2",
+      date: "2026-12-16",
+      time: "08:00",
+      kind: "weight",
+      value: 71.6,
+      context: "",
+      notes: "",
+    },
+  ];
+  await page.addInitScript(
+    ({ key, data }) => localStorage.setItem(key, JSON.stringify(data)),
+    { key: storageKey, data },
+  );
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Health journal", exact: true })
+    .click();
+  const weightChart = page.locator(".health-trend").first();
+  await expect(weightChart.locator(".trend-compare")).toContainText("72.4 kg");
+  await expect(weightChart.locator(".trend-compare")).toContainText("Dec 8");
+  await expect(weightChart.locator(".trend-compare")).toContainText("71.6 kg");
+  await expect(weightChart.locator(".trend-compare")).toContainText("Dec 16");
+  await expect(weightChart.locator(".trend-delta")).toHaveText("-0.8 kg");
+  await expect(weightChart.locator(".trend-chart svg")).toContainText("72.4");
+  await expect(weightChart.locator(".trend-chart svg")).toContainText("71.6");
+});

@@ -726,6 +726,7 @@ function Trend({
   entries: HealthEntry[];
   kind: HealthEntry["kind"];
 }) {
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const values = entries
     .filter((h) => h.kind === kind)
     .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`))
@@ -742,55 +743,151 @@ function Trend({
         <p>Your story starts with a check-in</p>
       </div>
     );
-  const min = Math.min(...values.map((v) => v.value)),
-    max = Math.max(...values.map((v) => v.value));
-  const coords = values.map(
-    (entry, index) =>
-      `${values.length === 1 ? 150 : 15 + (index * 270) / (values.length - 1)},${80 - ((entry.value - min) / (max - min || 1)) * 55}`,
-  );
+  const unit = kind === "weight" ? "kg" : "mg/dL";
+  const accent = kind === "weight" ? "#8760dc" : "#dc8d60";
+  const min = Math.min(...values.map((v) => v.value));
+  const max = Math.max(...values.map((v) => v.value));
+  const points = values.map((entry, index) => {
+    const x =
+      values.length === 1 ? 150 : 28 + (index * 244) / (values.length - 1);
+    const y = max === min ? 54 : 78 - ((entry.value - min) / (max - min)) * 50;
+    return { x, y, entry, index };
+  });
+  const latest = values[values.length - 1]!;
+  const previous = values.length >= 2 ? values[values.length - 2]! : null;
+  const delta = previous
+    ? Number((latest.value - previous.value).toFixed(1))
+    : null;
+  const activePoint =
+    activeIndex !== null && points[activeIndex]
+      ? points[activeIndex]!
+      : points[points.length - 1]!;
+
   return (
     <div className="trend-chart">
+      <div className="trend-compare">
+        {previous ? (
+          <>
+            <span className="trend-compare-item">
+              <small>Previous</small>
+              <strong>
+                {previous.value} {unit}
+              </strong>
+              <span>
+                {formatDate(previous.date, { month: "short", day: "numeric" })}
+              </span>
+            </span>
+            <span className="trend-compare-item">
+              <small>Now</small>
+              <strong>
+                {latest.value} {unit}
+              </strong>
+              <span>
+                {formatDate(latest.date, { month: "short", day: "numeric" })}
+              </span>
+            </span>
+            <span
+              className={`trend-delta ${delta === 0 ? "neutral" : delta! < 0 ? "down" : "up"}`}
+            >
+              {delta === 0
+                ? "No change"
+                : `${delta! > 0 ? "+" : ""}${delta} ${unit}`}
+            </span>
+          </>
+        ) : (
+          <span className="trend-compare-item">
+            <small>Latest</small>
+            <strong>
+              {latest.value} {unit}
+            </strong>
+            <span>
+              {formatDate(latest.date, { month: "short", day: "numeric" })} ·
+              Log another check-in to compare
+            </span>
+          </span>
+        )}
+      </div>
       <svg
-        viewBox="0 0 300 105"
+        viewBox="0 0 300 112"
         role="img"
         aria-label={`${kind === "weight" ? "Weight" : "Blood sugar"} trend: ${values.map((v) => `${v.value} on ${formatDate(v.date)}`).join(", ")}`}
       >
         <path
-          d="M 0 27 H 300 M 0 55 H 300 M 0 83 H 300"
+          d="M 24 28 H 292 M 24 54 H 292 M 24 78 H 292"
           stroke="#ececf3"
           strokeDasharray="4 5"
           fill="none"
         />
-        <polyline
-          points={coords.join(" ")}
-          fill="none"
-          stroke={kind === "weight" ? "#8760dc" : "#dc8d60"}
-          strokeWidth="2.5"
-          strokeLinejoin="round"
-        />
-        {coords.map((point, index) => (
-          <circle
-            key={index}
-            cx={point.split(",")[0]}
-            cy={point.split(",")[1]}
-            r="4"
-            fill={kind === "weight" ? "#8760dc" : "#dc8d60"}
-            stroke="white"
-            strokeWidth="2"
+        <text x="0" y="31" className="trend-axis-label">
+          {max}
+        </text>
+        {max !== min && (
+          <text x="0" y="81" className="trend-axis-label">
+            {min}
+          </text>
+        )}
+        {points.length > 1 && (
+          <polyline
+            points={points.map((p) => `${p.x},${p.y}`).join(" ")}
+            fill="none"
+            stroke={accent}
+            strokeWidth="2.5"
+            strokeLinejoin="round"
           />
-        ))}
+        )}
+        {points.map((p) => {
+          const isLast = p.index === points.length - 1;
+          const isPrev = p.index === points.length - 2;
+          const isSelected = activePoint.index === p.index;
+          const showLabel =
+            points.length <= 6 ||
+            p.index === 0 ||
+            isLast ||
+            isPrev ||
+            isSelected;
+          return (
+            <g
+              key={p.entry.id}
+              className="trend-point"
+              onMouseEnter={() => setActiveIndex(p.index)}
+              onClick={() => setActiveIndex(p.index)}
+            >
+              <title>{`${p.entry.value} ${unit} on ${formatDate(p.entry.date)}`}</title>
+              <circle
+                cx={p.x}
+                cy={p.y}
+                r={isSelected || isLast ? "5" : "3.8"}
+                fill={isLast ? accent : "#fff"}
+                stroke={accent}
+                strokeWidth="2.2"
+              />
+              {showLabel && (
+                <text
+                  x={p.x}
+                  y={Math.max(12, p.y - 9)}
+                  textAnchor="middle"
+                  className={`trend-point-label ${isLast || isSelected ? "current" : ""}`}
+                >
+                  {p.entry.value}
+                </text>
+              )}
+              {(points.length <= 5 || p.index === 0 || isLast || isPrev) && (
+                <text
+                  x={p.x}
+                  y="102"
+                  textAnchor="middle"
+                  className="trend-axis-label"
+                >
+                  {formatDate(p.entry.date, {
+                    month: "short",
+                    day: "numeric",
+                  })}
+                </text>
+              )}
+            </g>
+          );
+        })}
       </svg>
-      <div className="chart-labels">
-        <span>
-          {formatDate(values[0]!.date, { month: "short", day: "numeric" })}
-        </span>
-        <span>
-          {formatDate(values[values.length - 1]!.date, {
-            month: "short",
-            day: "numeric",
-          })}
-        </span>
-      </div>
     </div>
   );
 }
