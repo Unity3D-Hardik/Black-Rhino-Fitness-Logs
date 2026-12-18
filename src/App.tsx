@@ -68,6 +68,8 @@ import {
   saveSheetsConfig,
 } from "./sheetsSync";
 import type { SheetsSyncConfig } from "./sheetsSync";
+import { draftKey, LiveWorkout, loadDraft } from "./LiveWorkout";
+import type { LiveDraft } from "./LiveWorkout";
 
 type Page =
   | "Overview"
@@ -79,6 +81,7 @@ type Page =
   | "Settings";
 type Modal =
   | { type: "workout"; workout?: Workout; exerciseId?: string }
+  | { type: "live-workout"; exerciseId?: string }
   | { type: "health"; kind: "weight" | "glucose"; context?: string }
   | { type: "exercise"; exercise: Exercise }
   | { type: "workout-detail"; workout: Workout }
@@ -103,6 +106,7 @@ const clockLabel = (time: string) => {
   const [hours, minutes] = time.split(":").map(Number);
   return `${hours! % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours! >= 12 ? "PM" : "AM"}`;
 };
+const pendingSheetKey = "form-journal-sheet-pending-v1";
 const latestHealth = (health: HealthEntry[], kind: HealthEntry["kind"]) =>
   health
     .filter((h) => h.kind === kind)
@@ -898,6 +902,8 @@ function Trend({
 
 export default function App() {
   const [loaded] = useState(loadData);
+  const [loadedDraft] = useState(loadDraft);
+  const [draft, setDraft] = useState<LiveDraft | null>(loadedDraft.draft);
   const [data, setData] = useState(loaded.data);
   const [storageError, setStorageError] = useState(loaded.error);
   const [error, setError] = useState("");
@@ -938,6 +944,8 @@ export default function App() {
   >("idle");
   const [syncMessage, setSyncMessage] = useState("");
   const importRef = useRef<HTMLInputElement>(null);
+  const initialSyncStarted = useRef(false);
+  const syncInProgress = useRef(false);
   useEffect(() => {
     if (toast) {
       const timer = setTimeout(() => setToast(""), 4500);
@@ -949,9 +957,17 @@ export default function App() {
     cfg: SheetsSyncConfig,
     showToast = false,
   ): Promise<boolean> {
+    if (syncInProgress.current) {
+      setError("Wait for the current Google Sheet sync to finish.");
+      return false;
+    }
+    syncInProgress.current = true;
     setSyncStatus("syncing");
     setSyncMessage("Syncing from Google Sheet…");
     try {
+      if (localStorage.getItem(pendingSheetKey) === cfg.url.trim()) {
+        throw new Error("Local changes have not synced yet. Push local → Sheet before pulling.");
+      }
       const result = await pullFromSheet(cfg);
       const syncedAt = result.fetchedAt || new Date().toISOString();
       const updatedCfg: SheetsSyncConfig = { ...cfg, lastSyncedAt: syncedAt };
@@ -984,6 +1000,8 @@ export default function App() {
       setSyncMessage(msg);
       if (showToast) setError(`Google Sheet sync failed: ${msg}`);
       return false;
+    } finally {
+      syncInProgress.current = false;
     }
   }
 
@@ -992,10 +1010,21 @@ export default function App() {
     payload: AppData,
     showToast = false,
   ): Promise<boolean> {
+    if (syncInProgress.current) {
+      setError("Wait for the current Google Sheet sync to finish.");
+      return false;
+    }
+    syncInProgress.current = true;
     setSyncStatus("syncing");
     setSyncMessage("Saving to Google Sheet…");
     try {
       const result = await pushToSheet(cfg, payload);
+      if (
+        localStorage.getItem(pendingSheetKey) === cfg.url.trim() &&
+        localStorage.getItem(storageKey) === JSON.stringify(payload)
+      ) {
+        localStorage.removeItem(pendingSheetKey);
+      }
       const syncedAt = result.savedAt || new Date().toISOString();
       const updatedCfg: SheetsSyncConfig = { ...cfg, lastSyncedAt: syncedAt };
       saveSheetsConfig(updatedCfg);
@@ -1013,10 +1042,14 @@ export default function App() {
       setSyncMessage(msg);
       setError(`Saved on this device, but Google Sheet sync failed: ${msg}`);
       return false;
+    } finally {
+      syncInProgress.current = false;
     }
   }
 
   useEffect(() => {
+    if (initialSyncStarted.current) return;
+    initialSyncStarted.current = true;
     const params = new URLSearchParams(window.location.search);
     const paramUrl = params.get("sheet")?.trim();
     let activeCfg = sheetsConfig;
@@ -1034,13 +1067,25 @@ export default function App() {
       );
     }
     if (activeCfg.url && activeCfg.autoSync && !storageError) {
-      void syncPull(activeCfg, false);
+      try {
+        if (localStorage.getItem(pendingSheetKey) === activeCfg.url.trim()) {
+          void syncPush(activeCfg, loaded.data, false);
+        } else {
+          void syncPull(activeCfg, false);
+        }
+      } catch (cause) {
+        setError(`Could not check pending Sheet changes. ${cause instanceof Error ? cause.message : "Check browser storage."}`);
+      }
     }
     // Run once on initial mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function save(next: AppData, message: string, restore = false): boolean {
+    if (syncInProgress.current) {
+      setError("Wait for the current Google Sheet sync to finish before saving changes.");
+      return false;
+    }
     if (storageError && !restore) {
       setError(
         "Storage needs attention. Open Settings to restore a backup or reset your journal.",
@@ -1049,6 +1094,9 @@ export default function App() {
     }
     try {
       const valid = validateData(next);
+      if (sheetsConfig.url && sheetsConfig.autoSync) {
+        localStorage.setItem(pendingSheetKey, sheetsConfig.url.trim());
+      }
       localStorage.setItem(storageKey, JSON.stringify(valid));
       setData(valid);
       setStorageError("");
@@ -1138,12 +1186,18 @@ export default function App() {
     next.setDate(next.getDate() + delta * 7);
     setDate(localDate(next));
   };
-  const addWorkout = () => setModal({ type: "workout" });
+  const addWorkout = () => setModal({ type: "live-workout" });
   const saveCoach = (coach: CoachProfile) =>
     save({ ...data, coach }, "Coaching profile saved privately.");
   const viewHealth = () => navigate("Health journal");
+  const startedToday = new Set([
+    ...data.workouts.filter((workout) => workout.date === localDate())
+      .flatMap((workout) => workout.entries.map((entry) => entry.exerciseId)),
+    ...(draft?.date === localDate() ? draft.entries.map((entry) => entry.exerciseId) : []),
+  ]);
   const filteredExercises = exercises.filter(
     (exercise) =>
+      !startedToday.has(exercise.id) &&
       (category === "All exercises" || exercise.category === category) &&
       (muscleGroup === "All muscles" ||
         targetsMuscleGroup(exercise, muscleGroup)) &&
@@ -1191,7 +1245,7 @@ export default function App() {
               className="add-circle"
               aria-label={`Log ${exercise.name}`}
               onClick={() =>
-                setModal({ type: "workout", exerciseId: exercise.id })
+                setModal({ type: "live-workout", exerciseId: exercise.id })
               }
             >
               <Plus size={19} />
@@ -2016,7 +2070,8 @@ export default function App() {
                   <h3>A little knowledge. A lot more confidence.</h3>
                   <p>
                     Browse movement notes, learn the basics, and add exercises
-                    directly to your log.
+                    directly to your log. Exercises started today are hidden
+                    here until tomorrow.
                   </p>
                 </div>
                 <span>
@@ -2075,7 +2130,7 @@ export default function App() {
                     >
                       {item}
                       {item === "All exercises" && (
-                        <span>{exercises.length}</span>
+                        <span>{exercises.length - startedToday.size}</span>
                       )}
                     </button>
                   ))}
@@ -2766,6 +2821,51 @@ export default function App() {
           onClose={() => setModal(null)}
         />
       )}
+      {modal?.type === "live-workout" && (
+        <ModalShell title="Today's workout" eyebrow="YOUR WORKOUT JOURNAL" onClose={() => setModal(null)} wide>
+          {loadedDraft.error ? (
+            <div className="form-error" role="alert">{loadedDraft.error}</div>
+          ) : (
+            <LiveWorkout
+              draft={draft}
+              initialExerciseId={modal.exerciseId}
+              savedWorkouts={data.workouts}
+              storageError={error || storageError}
+              onChange={(next) => {
+                try {
+                  if (next) localStorage.setItem(draftKey, JSON.stringify(next));
+                  else localStorage.removeItem(draftKey);
+                  setDraft(next);
+                  setError("");
+                  return true;
+                } catch (cause) {
+                  setError(`Could not save your workout draft on this device. ${cause instanceof Error ? cause.message : "Check browser storage."}`);
+                  return false;
+                }
+              }}
+              onSave={(workout) => {
+                if (syncStatus === "syncing") {
+                  setError("Wait for the current Google Sheet sync to finish before saving your workout.");
+                  return false;
+                }
+                if (!saveWorkout(workout)) return false;
+                try {
+                  localStorage.removeItem(draftKey);
+                  setDraft(null);
+                  setModal(null);
+                } catch (cause) {
+                  setError(`Workout saved, but the draft could not be cleared. ${cause instanceof Error ? cause.message : "Check browser storage."}`);
+                }
+                return true;
+              }}
+              onManual={() => setModal({
+                type: "workout",
+                ...(modal.exerciseId ? { exerciseId: modal.exerciseId } : {}),
+              })}
+            />
+          )}
+        </ModalShell>
+      )}
       {modal?.type === "health" && (
         <HealthForm
           kind={modal.kind}
@@ -2836,7 +2936,7 @@ export default function App() {
             <button
               className="button primary full-width"
               onClick={() =>
-                setModal({ type: "workout", exerciseId: modal.exercise.id })
+                setModal({ type: "live-workout", exerciseId: modal.exercise.id })
               }
             >
               <Plus size={17} /> Add to a workout
@@ -3028,6 +3128,9 @@ function WorkoutDetail({
                 <span>
                   {exercise.category} · {exercise.muscle}
                 </span>
+                {entry.start && entry.end && (
+                  <span>{clockLabel(entry.start)} – {clockLabel(entry.end)}</span>
+                )}
               </div>
               <div className="detail-exercise-value">
                 {entry.minutes > 0 && (

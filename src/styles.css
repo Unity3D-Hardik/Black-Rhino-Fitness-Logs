@@ -2314,6 +2314,16 @@ td > small {
   align-items: center;
   margin-bottom: 10px;
 }
+.live-entry-name {
+  flex-wrap: wrap;
+}
+.live-entry-name span {
+  font-size: 11px;
+}
+.live-workout > p {
+  margin-bottom: 16px;
+  line-height: 1.6;
+}
 .entry-name .number {
   font-size: 9px;
   color: #c6b3d5;

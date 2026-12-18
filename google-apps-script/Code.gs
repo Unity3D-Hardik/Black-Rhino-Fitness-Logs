@@ -91,7 +91,10 @@ function readAllData_() {
   const entriesByWorkout = {};
   if (entriesSheet && entriesSheet.getLastRow() > 1) {
     const rows = entriesSheet
-      .getRange(2, 1, entriesSheet.getLastRow() - 1, 10)
+      .getRange(
+        2, 1, entriesSheet.getLastRow() - 1,
+        Math.max(10, Math.min(13, entriesSheet.getLastColumn()))
+      )
       .getValues();
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
@@ -115,6 +118,9 @@ function readAllData_() {
       ) {
         entry.steps = Number(stepsVal);
       }
+      if (row[10]) entry.start = formatTimeCell_(row[10], tz);
+      if (row[11]) entry.end = formatTimeCell_(row[11], tz);
+      if (row[12]) entry.liveId = String(row[12]).trim();
       entriesByWorkout[workoutId].push(entry);
     }
   }
@@ -218,6 +224,12 @@ function readAllData_() {
 }
 
 function writeSheetRows_(sheet, headers, rows, textColumns) {
+  if (sheet.getMaxColumns() < headers.length) {
+    sheet.insertColumnsAfter(
+      sheet.getMaxColumns(),
+      headers.length - sheet.getMaxColumns()
+    );
+  }
   sheet.clearContents();
   sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
   sheet.setFrozenRows(1);
@@ -258,6 +270,9 @@ function writeAllData_(data, exerciseNames) {
     "reps",
     "weight",
     "steps",
+    "start",
+    "end",
+    "liveId",
   ];
   const healthHeaders = [
     "id",
@@ -317,6 +332,9 @@ function writeAllData_(data, exerciseNames) {
         e.reps || 0,
         e.weight || 0,
         e.steps || "",
+        e.start || "",
+        e.end || "",
+        e.liveId || "",
       ]);
     }
   }
@@ -352,7 +370,7 @@ function writeAllData_(data, exerciseNames) {
 
   // Format date/time/id columns as plain text (@) so Sheets preserves YYYY-MM-DD and HH:mm
   writeSheetRows_(workoutsSheet, workoutsHeaders, workoutRows, [1, 2, 4, 5]);
-  writeSheetRows_(entriesSheet, entriesHeaders, entryRows, [1, 2, 4]);
+  writeSheetRows_(entriesSheet, entriesHeaders, entryRows, [1, 2, 4, 11, 12, 13]);
   writeSheetRows_(healthSheet, healthHeaders, healthRows, [1, 2, 3]);
   writeSheetRows_(coachSheet, coachHeaders, coachRows, [2, 10]);
 }

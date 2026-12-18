@@ -1349,6 +1349,9 @@ export type WorkoutEntry = {
   reps: number;
   weight: number;
   steps?: number;
+  start?: string;
+  end?: string;
+  liveId?: string;
 };
 export type Workout = {
   id: string;
@@ -1624,6 +1627,9 @@ export function suggestedPlan(workouts: Workout[], date: string) {
   const lastWorkout = strengthWorkouts[0]!;
   const lastStrengthGroups = new Set<MuscleGroup>();
   const lastTrainedDateByGroup = new Map<MuscleGroup, string>();
+  const recentFrom = parseDate(suggestionDateStr);
+  recentFrom.setDate(recentFrom.getDate() - 7);
+  const recentDaysByGroup = new Map<MuscleGroup, Set<string>>();
 
   for (const w of strengthWorkouts) {
     for (const e of w.entries) {
@@ -1634,6 +1640,11 @@ export function suggestedPlan(workouts: Workout[], date: string) {
           if (w.date === lastWorkout.date) lastStrengthGroups.add(group);
           const prev = lastTrainedDateByGroup.get(group);
           if (!prev || w.date > prev) lastTrainedDateByGroup.set(group, w.date);
+          if (w.date >= localDate(recentFrom)) {
+            const days = recentDaysByGroup.get(group) ?? new Set<string>();
+            days.add(w.date);
+            recentDaysByGroup.set(group, days);
+          }
         }
       }
     }
@@ -1647,13 +1658,17 @@ export function suggestedPlan(workouts: Workout[], date: string) {
       .map((g) => lastTrainedDateByGroup.get(g) ?? "")
       .sort()
       .pop()!;
-    return { focus, trainedOnLastDay, mostRecentForFocus, index };
+    const recentDays = new Set(
+      focus.groups.flatMap((group) => [...(recentDaysByGroup.get(group) ?? [])]),
+    ).size;
+    return { focus, trainedOnLastDay, mostRecentForFocus, recentDays, index };
   });
 
   scored.sort((a, b) => {
     if (a.trainedOnLastDay !== b.trainedOnLastDay) {
       return a.trainedOnLastDay ? 1 : -1;
     }
+    if (a.recentDays !== b.recentDays) return a.recentDays - b.recentDays;
     if (a.mostRecentForFocus !== b.mostRecentForFocus) {
       return a.mostRecentForFocus.localeCompare(b.mostRecentForFocus);
     }
@@ -1684,8 +1699,8 @@ export function suggestedPlan(workouts: Workout[], date: string) {
       ? `Workout logged. Recovery comes first · Next focus: ${chosen.label}`
       : `Suggested focus: ${chosen.label}`,
     subtitle: alreadyTrained
-      ? `No additional workout needed today. Based on your last session (${lastSummary}), here is an idea for tomorrow.`
-      : `Based on your last workout (${lastSummary}), these movements target well-rested muscle groups.`,
+      ? `No additional workout needed today. Based on the past week and your last session (${lastSummary}), here is an idea for tomorrow.`
+      : `Based on the past week and your last workout (${lastSummary}), these movements target well-rested muscle groups.`,
     items: chosen.items,
     options,
   };
@@ -1796,6 +1811,10 @@ export function validateData(value: unknown): AppData {
         !number(e.weight, 0, 1000) ||
         (e.steps !== undefined &&
           (!number(e.steps, 0, 1000000) || !Number.isInteger(e.steps))) ||
+        ((e.start !== undefined || e.end !== undefined) &&
+          (!time(e.start) || !time(e.end) || e.start < w.start ||
+            e.end > w.end || e.end < e.start)) ||
+        (e.liveId !== undefined && (!text(e.liveId) || !e.liveId)) ||
         !(
           e.minutes > 0 ||
           (e.sets > 0 && e.reps > 0) ||

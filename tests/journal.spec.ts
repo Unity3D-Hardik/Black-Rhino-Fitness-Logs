@@ -30,6 +30,7 @@ test("workouts and contextual health check-ins persist, edit, export and restore
   await page.getByRole("button", { name: "Close dialog" }).click();
 
   await page.getByRole("button", { name: "Log workout", exact: true }).click();
+  await page.getByRole("button", { name: "Enter a past workout instead" }).click();
   await page.getByLabel("Session name").fill("Morning momentum");
   await page.getByRole("button", { name: "Save workout" }).click();
   await expect(page.getByRole("alert")).toContainText("at least one exercise");
@@ -149,6 +150,7 @@ test("exercise library filters and serves its reference images", async ({
     expect(response.headers()["content-type"]).toContain("image/jpeg");
   }
   await page.getByRole("button", { name: "Add to a workout" }).click();
+  await page.getByRole("button", { name: "Enter a past workout instead" }).click();
   await expect(page.locator(".entry-name")).toContainText("Rowing Machine");
 });
 
@@ -380,6 +382,7 @@ test("leg illustrations reuse matching exercises and preserve distinct variation
     .getByRole("button", { name: "View Lying Leg Curl", exact: true })
     .click();
   await page.getByRole("button", { name: "Add to a workout" }).click();
+  await page.getByRole("button", { name: "Enter a past workout instead" }).click();
   await page.getByLabel("Session name").fill("Leg practice");
   await page.getByLabel("Sets", { exact: true }).fill("2");
   await page.getByLabel("Reps", { exact: true }).fill("10");
@@ -431,6 +434,7 @@ test("chest illustrations reuse existing exercises and can be logged", async ({
     })
     .click();
   await page.getByRole("button", { name: "Add to a workout" }).click();
+  await page.getByRole("button", { name: "Enter a past workout instead" }).click();
   await page.getByLabel("Session name").fill("Chest practice");
   await page.getByLabel("Sets", { exact: true }).fill("2");
   await page.getByLabel("Reps", { exact: true }).fill("10");
@@ -481,6 +485,7 @@ test("triceps illustrations include existing exercises and can be logged", async
     .getByRole("button", { name: "View Barbell Bench Press", exact: true })
     .click();
   await page.getByRole("button", { name: "Add to a workout" }).click();
+  await page.getByRole("button", { name: "Enter a past workout instead" }).click();
   await page.getByLabel("Session name").fill("Triceps practice");
   await page.getByLabel("Sets", { exact: true }).fill("2");
   await page.getByLabel("Reps", { exact: true }).fill("10");
@@ -533,6 +538,7 @@ test("back and biceps images appear in the right groups and can be logged", asyn
     /cable-incline-biceps-curl\.jpg$/,
   );
   await page.getByRole("button", { name: "Add to a workout" }).click();
+  await page.getByRole("button", { name: "Enter a past workout instead" }).click();
   await page.getByLabel("Session name").fill("Biceps practice");
   await page.getByLabel("Sets", { exact: true }).fill("2");
   await page.getByLabel("Reps", { exact: true }).fill("10");
@@ -563,6 +569,7 @@ test("new shoulder exercises and updated references can be viewed and logged", a
     /cable-lateral-raise\.webp$/,
   );
   await page.getByRole("button", { name: "Add to a workout" }).click();
+  await page.getByRole("button", { name: "Enter a past workout instead" }).click();
   await page.getByLabel("Session name").fill("Cable practice");
   await page.getByLabel("Minutes", { exact: true }).fill("5");
   await page.getByRole("button", { name: "Save workout" }).click();
@@ -625,6 +632,7 @@ test("shoulder illustrations appear in the library and can be logged", async ({
     /dumbbell-lateral-raise\.webp$/,
   );
   await page.getByRole("button", { name: "Add to a workout" }).click();
+  await page.getByRole("button", { name: "Enter a past workout instead" }).click();
   await expect(page.locator(".entry-name")).toContainText(
     "Dumbbell Lateral Raise",
   );
@@ -635,6 +643,7 @@ test("step-only walks can be saved, edited and backed up without fabricated minu
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Log workout", exact: true }).click();
+  await page.getByRole("button", { name: "Enter a past workout instead" }).click();
   await page.getByLabel("Session name").fill("Step-count session");
   await page.getByLabel("Choose an exercise").selectOption("walking");
   await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -756,6 +765,7 @@ test("private coaching setup, actual-workout feedback, edits and backups persist
   await page.reload();
   await expect(suggestions).toContainText("45-minute session budget");
   await page.getByRole("button", { name: "Log workout", exact: true }).click();
+  await page.getByRole("button", { name: "Enter a past workout instead" }).click();
   await page.getByLabel("Session name").fill("Coached practice");
   await page.getByLabel("Choose an exercise").selectOption("sled-45-degrees-wide-stance-leg-press");
   await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -952,6 +962,7 @@ test("exercise suggestions switch from today to tomorrow after logging, independ
   await expect(suggestions).toContainText("Optional beginner-friendly ideas");
   await expect(suggestions.locator(".plan-movement")).toHaveCount(3);
   await page.getByRole("button", { name: "Log workout", exact: true }).click();
+  await page.getByRole("button", { name: "Enter a past workout instead" }).click();
   await page.getByLabel("Choose an exercise").selectOption("cycle");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByLabel("Minutes", { exact: true }).fill("5");
@@ -1154,6 +1165,7 @@ test("google sheets sync pushes local logs, pulls updates, and auto-syncs new wo
 
   await page.getByRole("button", { name: "Overview", exact: true }).click();
   await page.getByRole("button", { name: "Log workout", exact: true }).click();
+  await page.getByRole("button", { name: "Enter a past workout instead" }).click();
   await page.getByLabel("Session name").fill("Synced session");
   await page.getByLabel("Choose an exercise").selectOption("cycle");
   await page.getByRole("button", { name: "Add", exact: true }).click();

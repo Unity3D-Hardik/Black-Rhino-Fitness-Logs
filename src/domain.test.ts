@@ -174,6 +174,32 @@ test("exercise suggestions rotate muscle groups based on recent strength workout
   assert.equal(plan.items[0]!.exerciseId, "lat-pulldown");
 });
 
+test("suggestions consider training frequency across the previous seven days", () => {
+  const workout = (date: string, exerciseId: string): Workout => ({
+    id: date, date, title: date, start: "08:00", end: "09:00", notes: "",
+    entries: [{ exerciseId, minutes: 0, sets: 3, reps: 10, weight: 0 }],
+  });
+  const workouts = [
+    workout("2026-12-11", "lat-pulldown"),
+    workout("2026-12-13", "lat-pulldown"),
+    workout("2026-12-15", "goblet-squat"),
+    workout("2026-12-17", "chest-press"),
+  ];
+  assert.match(suggestedPlan(workouts, "2026-12-17").title, /Legs & Core/);
+  assert.match(suggestedPlan(workouts, "2026-12-17").subtitle, /past week/);
+});
+
+test("advanced coach considers the week's actual upper and lower workouts", () => {
+  const profile = { ...coachingProfile(), stage: "intermediate" as const, days: [0, 1, 2, 3, 4, 5, 6] };
+  const date = "2026-12-18";
+  const scheduled = strengthSchedule(profile);
+  const target = weekDates(date).find((day) => scheduled.includes((new Date(`${day}T12:00:00`).getDay() + 6) % 7))!;
+  const previous = offsetDate(target, -2);
+  const workout = strengthWorkout(previous);
+  workout.entries = [{ exerciseId: "chest-press", minutes: 0, sets: 3, reps: 10, weight: 0 }];
+  assert.match(coachSession(profile, [workout], target).title, /Lower body/);
+});
+
 test("strength entries require complete sets and reps while supporting untimed sessions", () => {
   const data = initialData();
   data.workouts[0]!.entries = [
@@ -183,6 +209,16 @@ test("strength entries require complete sets and reps while supporting untimed s
   data.workouts[0]!.entries[0]!.reps = 0;
   assert.throws(() => validateData(data));
   data.workouts[0]!.entries[0]!.minutes = 5;
+  assert.throws(() => validateData(data));
+});
+
+test("exercise timestamps round-trip and must fit within the session", () => {
+  const data = initialData();
+  Object.assign(data.workouts[0]!.entries[0]!, {
+    start: "08:00", end: "08:10", liveId: "entry-1",
+  });
+  assert.equal(validateData(data).workouts[0]!.entries[0]!.end, "08:10");
+  data.workouts[0]!.entries[0]!.end = "09:06";
   assert.throws(() => validateData(data));
 });
 

@@ -3,6 +3,7 @@ import {
   localDate,
   parseDate,
   stages,
+  targetsMuscleGroup,
   weekDates,
 } from "./domain.ts";
 import type { CoachProfile, Stage, Workout } from "./domain.ts";
@@ -242,9 +243,33 @@ export function coachSession(
     };
   const strengthCount =
     prior.filter(isStrength).length + plannedStrengthSessions;
+  const recent = prior.filter((workout) => workout.date >= offsetDate(date, -7));
+  const trainedDays = (
+    groups: Array<"Chest" | "Back" | "Shoulders" | "Biceps" | "Triceps" | "Legs">,
+  ) =>
+    new Set(
+      recent
+        .filter((workout) =>
+          workout.entries.some((entry) => {
+            const exercise = exercises.find((item) => item.id === entry.exerciseId);
+            return (
+              exercise?.category === "Strength" &&
+              groups.some((group) => targetsMuscleGroup(exercise, group))
+            );
+          }),
+        )
+        .map((workout) => workout.date),
+    ).size;
+  const upperDays = trainedDays([
+    "Chest", "Back", "Shoulders", "Biceps", "Triceps",
+  ]);
+  const lowerDays = trainedDays(["Legs"]);
+  const scheduledSequence = scheduled.indexOf(dayIndex(date)) % 2;
+  const recentSequence =
+    upperDays === lowerDays ? scheduledSequence : upperDays < lowerDays ? 0 : 1;
   const sequence = earlyStage
     ? strengthCount % 2
-    : scheduled.indexOf(dayIndex(date)) % 2;
+    : (recentSequence + plannedStrengthSessions) % 2;
   const ids = earlyStage
     ? sequence === 0
       ? ["sled-45-degrees-wide-stance-leg-press", "chest-press", "seated-row", "biceps-curl"]
