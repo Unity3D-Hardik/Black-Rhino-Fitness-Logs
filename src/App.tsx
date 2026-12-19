@@ -39,13 +39,14 @@ import {
   exercises,
   initialData,
   localDate,
+  mergeDailyWorkouts,
   muscleGroups,
   parseDate,
-  storageKey,
   suggestedPlan,
   targetsMuscleGroup,
   validateData,
   weekDates,
+  workoutFocus,
 } from "./domain";
 import type {
   AppData,
@@ -70,9 +71,15 @@ import {
 import type { SheetsSyncConfig } from "./sheetsSync";
 import { draftKey, LiveWorkout, loadDraft } from "./LiveWorkout";
 import type { LiveDraft } from "./LiveWorkout";
+import {
+  journalStorageKey as storageKey,
+  switchTestingMode,
+  testingMode,
+} from "./runtimeMode";
 
 type Page =
   | "Overview"
+  | "Suggestions"
   | "Workout log"
   | "Exercise library"
   | "Health journal"
@@ -80,14 +87,17 @@ type Page =
   | "Progress"
   | "Settings";
 type Modal =
+  | { type: "profile" }
   | { type: "workout"; workout?: Workout; exerciseId?: string }
-  | { type: "live-workout"; exerciseId?: string }
+  | { type: "live-workout"; exerciseId?: string; entryId?: string }
+  | { type: "day-logs"; date: string }
   | { type: "health"; kind: "weight" | "glucose"; context?: string }
   | { type: "exercise"; exercise: Exercise }
   | { type: "workout-detail"; workout: Workout }
   | null;
 const nav = [
   { name: "Overview", icon: LayoutDashboard },
+  { name: "Suggestions", icon: Leaf },
   { name: "Workout log", icon: Dumbbell },
   { name: "Exercise library", icon: BookOpen },
   { name: "Health journal", icon: Heart },
@@ -106,7 +116,28 @@ const clockLabel = (time: string) => {
   const [hours, minutes] = time.split(":").map(Number);
   return `${hours! % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours! >= 12 ? "PM" : "AM"}`;
 };
-const pendingSheetKey = "form-journal-sheet-pending-v1";
+const pendingSheetKey = testingMode
+  ? "form-journal-test-sheet-pending-v1"
+  : "form-journal-sheet-pending-v1";
+const profileStorageKey = testingMode
+  ? "form-journal-test-profile-v1"
+  : "form-journal-profile-v1";
+function loadProfile(): { name: string; error: string } {
+  try {
+    const stored = localStorage.getItem(profileStorageKey);
+    if (stored !== null && (!stored.trim() || stored.trim().length > 80)) {
+      throw new Error("The saved name must contain 1–80 characters.");
+    }
+    return { name: stored?.trim() ?? "", error: "" };
+  } catch (error) {
+    return {
+      name: "",
+      error: `Your profile could not be loaded. Open your profile to save a valid name. ${error instanceof Error ? error.message : ""}`,
+    };
+  }
+}
+const freshData = (): AppData =>
+  testingMode ? { version: 1, workouts: [], health: [] } : initialData();
 const latestHealth = (health: HealthEntry[], kind: HealthEntry["kind"]) =>
   health
     .filter((h) => h.kind === kind)
@@ -117,12 +148,12 @@ function loadData(): { data: AppData; error: string } {
   try {
     const stored = localStorage.getItem(storageKey);
     return {
-      data: stored ? validateData(JSON.parse(stored)) : initialData(),
+      data: stored ? validateData(JSON.parse(stored)) : freshData(),
       error: "",
     };
   } catch (error) {
     return {
-      data: initialData(),
+      data: freshData(),
       error: `Your saved journal could not be loaded. Saving is disabled to protect it. Use Settings to restore a backup or reset storage. ${error instanceof Error ? error.message : ""}`,
     };
   }
@@ -813,7 +844,7 @@ function Trend({
       </div>
       <svg
         viewBox="0 0 300 112"
-        role="img"
+        role="group"
         aria-label={`${kind === "weight" ? "Weight" : "Blood sugar"} trend: ${values.map((v) => `${v.value} on ${formatDate(v.date)}`).join(", ")}`}
       >
         <path
@@ -849,18 +880,27 @@ function Trend({
             isLast ||
             isPrev ||
             isSelected;
+          const showDate = points.length <= 4 || p.index === 0 || isLast;
+          const description = `${p.entry.value} ${unit} on ${formatDate(p.entry.date)}`;
           return (
             <g
               key={p.entry.id}
               className="trend-point"
               tabIndex={0}
               role="button"
-              aria-label={`${p.entry.value} ${unit} on ${formatDate(p.entry.date)}`}
+              aria-label={!showLabel && !showDate ? description : undefined}
+              aria-describedby={`trend-${kind}-${p.entry.id}`}
               onMouseEnter={() => setActiveIndex(p.index)}
               onFocus={() => setActiveIndex(p.index)}
               onClick={() => setActiveIndex(p.index)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  setActiveIndex(p.index);
+                }
+              }}
             >
-              <title>{`${p.entry.value} ${unit} on ${formatDate(p.entry.date)}`}</title>
+              <desc id={`trend-${kind}-${p.entry.id}`}>{description}</desc>
               <circle
                 cx={p.x}
                 cy={p.y}
@@ -879,7 +919,7 @@ function Trend({
                   {p.entry.value}
                 </text>
               )}
-              {(points.length <= 4 || p.index === 0 || isLast) && (
+              {showDate && (
                 <text
                   x={p.x}
                   y="102"
@@ -900,8 +940,66 @@ function Trend({
   );
 }
 
+function ProfileForm({
+  name,
+  error,
+  onSave,
+  onClose,
+}: {
+  name: string;
+  error: string;
+  onSave: (name: string) => void;
+  onClose: () => void;
+}) {
+  const [nameDraft, setNameDraft] = useState(name);
+  return (
+    <ModalShell title="Your profile" onClose={onClose}>
+      <form
+        className="form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave(nameDraft);
+        }}
+      >
+        <p className="profile-note">
+          Your name appears in your workspace. It stays in this browser and is
+          not sent to Google Sheets.
+        </p>
+        <label>
+          Your name
+          <input
+            autoComplete="name"
+            value={nameDraft}
+            maxLength={80}
+            required
+            onChange={(event) => setNameDraft(event.target.value)}
+          />
+        </label>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="modal-footer">
+          <button type="button" className="button secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="button primary">
+            Save profile
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
 export default function App() {
   const [loaded] = useState(loadData);
+  const [loadedProfile] = useState(loadProfile);
+  const [profileName, setProfileName] = useState(loadedProfile.name);
+  const [profileError, setProfileError] = useState(loadedProfile.error);
+  const displayName = profileName || "Your name";
+  const profileInitial = Array.from(displayName)[0]!.toLocaleUpperCase();
   const [loadedDraft] = useState(loadDraft);
   const [draft, setDraft] = useState<LiveDraft | null>(loadedDraft.draft);
   const [data, setData] = useState(loaded.data);
@@ -946,6 +1044,24 @@ export default function App() {
   const importRef = useRef<HTMLInputElement>(null);
   const initialSyncStarted = useRef(false);
   const syncInProgress = useRef(false);
+  function saveProfile(name: string): void {
+    const trimmed = name.trim();
+    if (!trimmed || trimmed.length > 80) {
+      setProfileError("Enter a name between 1 and 80 characters.");
+      return;
+    }
+    try {
+      localStorage.setItem(profileStorageKey, trimmed);
+      setProfileName(trimmed);
+      setProfileError("");
+      setModal(null);
+      setToast("Profile saved on this browser.");
+    } catch (error) {
+      setProfileError(
+        `Your profile could not be saved. ${error instanceof Error ? error.message : ""}`,
+      );
+    }
+  }
   useEffect(() => {
     if (toast) {
       const timer = setTimeout(() => setToast(""), 4500);
@@ -957,6 +1073,10 @@ export default function App() {
     cfg: SheetsSyncConfig,
     showToast = false,
   ): Promise<boolean> {
+    if (testingMode) {
+      setError("Google Sheets sync is disabled in testing mode.");
+      return false;
+    }
     if (syncInProgress.current) {
       setError("Wait for the current Google Sheet sync to finish.");
       return false;
@@ -966,7 +1086,9 @@ export default function App() {
     setSyncMessage("Syncing from Google Sheet…");
     try {
       if (localStorage.getItem(pendingSheetKey) === cfg.url.trim()) {
-        throw new Error("Local changes have not synced yet. Push local → Sheet before pulling.");
+        throw new Error(
+          "Local changes have not synced yet. Push local → Sheet before pulling.",
+        );
       }
       const result = await pullFromSheet(cfg);
       const syncedAt = result.fetchedAt || new Date().toISOString();
@@ -1010,6 +1132,10 @@ export default function App() {
     payload: AppData,
     showToast = false,
   ): Promise<boolean> {
+    if (testingMode) {
+      setError("Google Sheets sync is disabled in testing mode.");
+      return false;
+    }
     if (syncInProgress.current) {
       setError("Wait for the current Google Sheet sync to finish.");
       return false;
@@ -1050,6 +1176,7 @@ export default function App() {
   useEffect(() => {
     if (initialSyncStarted.current) return;
     initialSyncStarted.current = true;
+    if (testingMode) return;
     const params = new URLSearchParams(window.location.search);
     const paramUrl = params.get("sheet")?.trim();
     let activeCfg = sheetsConfig;
@@ -1074,7 +1201,9 @@ export default function App() {
           void syncPull(activeCfg, false);
         }
       } catch (cause) {
-        setError(`Could not check pending Sheet changes. ${cause instanceof Error ? cause.message : "Check browser storage."}`);
+        setError(
+          `Could not check pending Sheet changes. ${cause instanceof Error ? cause.message : "Check browser storage."}`,
+        );
       }
     }
     // Run once on initial mount
@@ -1083,7 +1212,9 @@ export default function App() {
 
   function save(next: AppData, message: string, restore = false): boolean {
     if (syncInProgress.current) {
-      setError("Wait for the current Google Sheet sync to finish before saving changes.");
+      setError(
+        "Wait for the current Google Sheet sync to finish before saving changes.",
+      );
       return false;
     }
     if (storageError && !restore) {
@@ -1093,8 +1224,11 @@ export default function App() {
       return false;
     }
     try {
-      const valid = validateData(next);
-      if (sheetsConfig.url && sheetsConfig.autoSync) {
+      const valid = validateData({
+        ...next,
+        workouts: mergeDailyWorkouts(next.workouts),
+      });
+      if (!testingMode && sheetsConfig.url && sheetsConfig.autoSync) {
         localStorage.setItem(pendingSheetKey, sheetsConfig.url.trim());
       }
       localStorage.setItem(storageKey, JSON.stringify(valid));
@@ -1102,7 +1236,7 @@ export default function App() {
       setStorageError("");
       setError("");
       setToast(message);
-      if (sheetsConfig.url && sheetsConfig.autoSync) {
+      if (!testingMode && sheetsConfig.url && sheetsConfig.autoSync) {
         void syncPush(sheetsConfig, valid, false);
       }
       return true;
@@ -1128,6 +1262,46 @@ export default function App() {
       "Workout saved. One step stronger!",
     );
   };
+  useEffect(() => {
+    if (storageError || syncInProgress.current) return;
+    const normalized = mergeDailyWorkouts(data.workouts);
+    if (
+      normalized.length === data.workouts.length &&
+      normalized.every((workout, index) => workout === data.workouts[index])
+    )
+      return;
+    save(data, "Workout history updated.");
+  }, [data, syncStatus, storageError]);
+
+  function changeDraft(next: LiveDraft | null): boolean {
+    if (loadedDraft.error) {
+      setError(loadedDraft.error);
+      return false;
+    }
+    try {
+      if (next) localStorage.setItem(draftKey, JSON.stringify(next));
+      else localStorage.removeItem(draftKey);
+      setDraft(next);
+      setError("");
+      return true;
+    } catch (cause) {
+      setError(
+        `Could not save your workout draft on this device. ${cause instanceof Error ? cause.message : "Check browser storage."}`,
+      );
+      return false;
+    }
+  }
+  function finishSession(workout: Workout): boolean {
+    if (!saveWorkout(workout)) return false;
+    if (!changeDraft(null)) {
+      setError(
+        "Workout saved, but the draft could not be cleared. Retry finishing the session; it will not be duplicated.",
+      );
+      return false;
+    }
+    setModal(null);
+    return true;
+  }
   const saveHealth = (entry: HealthEntry) =>
     save(
       { ...data, health: [...data.health, entry] },
@@ -1140,7 +1314,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `form-journal-${localDate()}.json`;
+    anchor.download = `form-journal-${testingMode ? "testing-" : ""}${localDate()}.json`;
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setToast("Backup downloaded. Keep it somewhere private.");
@@ -1179,7 +1353,12 @@ export default function App() {
   );
   const navigate = (next: Page) => {
     setPage(next);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({
+      top: 0,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
   };
   const shiftWeek = (delta: number) => {
     const next = parseDate(date);
@@ -1191,9 +1370,12 @@ export default function App() {
     save({ ...data, coach }, "Coaching profile saved privately.");
   const viewHealth = () => navigate("Health journal");
   const startedToday = new Set([
-    ...data.workouts.filter((workout) => workout.date === localDate())
+    ...data.workouts
+      .filter((workout) => workout.date === localDate())
       .flatMap((workout) => workout.entries.map((entry) => entry.exerciseId)),
-    ...(draft?.date === localDate() ? draft.entries.map((entry) => entry.exerciseId) : []),
+    ...(draft?.date === localDate()
+      ? draft.entries.map((entry) => entry.exerciseId)
+      : []),
   ]);
   const filteredExercises = exercises.filter(
     (exercise) =>
@@ -1209,29 +1391,31 @@ export default function App() {
   function ExerciseCard({ exercise }: { exercise: Exercise }) {
     return (
       <article className="exercise-card">
-        <button
-          className="exercise-image"
-          onClick={() => setModal({ type: "exercise", exercise })}
-          aria-label={`View ${exercise.name}`}
-        >
-          <img
-            src={exercise.image}
-            alt={
-              exercise.photoNote ??
-              `${exercise.name} equipment and movement reference`
-            }
-            loading="lazy"
-          />
+        <div className="exercise-image-wrap">
+          <button
+            className="exercise-image"
+            onClick={() => setModal({ type: "exercise", exercise })}
+            aria-label={`View ${exercise.name}`}
+          >
+            <img
+              src={exercise.image}
+              alt={
+                exercise.photoNote ??
+                `${exercise.name} equipment and movement reference`
+              }
+              loading="lazy"
+            />
+            <span className="image-arrow">
+              <ArrowUpRight size={17} />
+            </span>
+          </button>
           <span className={`category-tag ${exercise.category.toLowerCase()}`}>
             {exercise.category}
-          </span>
-          <span className="image-arrow">
-            <ArrowUpRight size={17} />
           </span>
           {exercise.photoNote && (
             <span className="reference-note">Reference image</span>
           )}
-        </button>
+        </div>
         <div className="exercise-card-body">
           <span className="muscle">{exercise.muscle}</span>
           <h3>
@@ -1282,6 +1466,9 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
       <aside className="sidebar">
         <a
           className="brand"
@@ -1290,12 +1477,12 @@ export default function App() {
             e.preventDefault();
             navigate("Overview");
           }}
-          aria-label="Form home"
+          aria-label={`${displayName} home`}
         >
           <span className="brand-mark">
             <Dumbbell size={23} strokeWidth={2.5} />
           </span>
-          form<span className="brand-dot">.</span>
+          <span className="brand-name">{displayName}</span>
         </a>
         <div className="workspace-label">YOUR PERSONAL SPACE</div>
         <nav aria-label="Main navigation">
@@ -1304,6 +1491,7 @@ export default function App() {
               key={item.name}
               className={`nav-item ${page === item.name ? "active" : ""}`}
               onClick={() => navigate(item.name)}
+              aria-current={page === item.name ? "page" : undefined}
             >
               <item.icon size={19} strokeWidth={1.8} />
               <span>{item.name}</span>
@@ -1343,9 +1531,9 @@ export default function App() {
             Settings & backups
           </button>
           <div className="sidebar-profile">
-            <span className="avatar">Y</span>
+            <span className="avatar">{profileInitial}</span>
             <div>
-              <strong>Your fitness journey</strong>
+              <strong>{displayName}</strong>
               <span>
                 <span className="green-dot" /> Personal workspace
               </span>
@@ -1360,6 +1548,9 @@ export default function App() {
             <strong>{page}</strong>
           </div>
           <div className="topbar-right">
+            {testingMode && (
+              <span className="testing-badge">Testing · Local only</span>
+            )}
             {sheetsConfig.url && (
               <button
                 type="button"
@@ -1384,15 +1575,36 @@ export default function App() {
             </span>
             <span className="header-divider" />
             <button
-              className="avatar"
+              className="icon-button"
               aria-label="Open workspace settings"
               onClick={() => navigate("Settings")}
             >
-              Y
+              <Settings2 size={20} />
+            </button>
+            <button
+              className="avatar"
+              aria-label={`Edit profile for ${displayName}`}
+              onClick={() => setModal({ type: "profile" })}
+            >
+              {profileInitial}
             </button>
           </div>
         </header>
-        <main>
+        <main id="main-content" tabIndex={-1}>
+          {testingMode && (
+            <section className="testing-banner" aria-label="Testing mode">
+              <div>
+                <strong>Testing mode · Local only</strong>
+                <p>
+                  Separate test data. Google Sheets is disabled; your real
+                  journal is untouched.
+                </p>
+              </div>
+              <button className="button secondary" onClick={switchTestingMode}>
+                Exit testing mode
+              </button>
+            </section>
+          )}
           {(error || storageError) && (
             <div className="error-banner" role="alert">
               <div>{error || storageError}</div>
@@ -1414,6 +1626,17 @@ export default function App() {
                   <X size={16} />
                 </button>
               )}
+              {profileError && modal?.type !== "profile" && (
+                <div className="error-banner" role="alert">
+                  <div>{profileError}</div>
+                  <button
+                    className="text-button"
+                    onClick={() => setModal({ type: "profile" })}
+                  >
+                    Open profile
+                  </button>
+                </div>
+              )}
             </div>
           )}
           <div className="page-heading">
@@ -1425,36 +1648,40 @@ export default function App() {
               </div>
               <h1>
                 {page === "Overview"
-                  ? "Let’s make progress."
-                  : page === "Workout log"
-                    ? "Every session is a step forward."
-                    : page === "Exercise library"
-                      ? "Find your next move."
-                      : page === "Health journal"
-                        ? "The bigger picture of you."
-                        : page === "Progress"
-                          ? "Look how far you’ve come."
-                          : page === "Your coach"
-                            ? "Train with a direction."
-                            : "Your space. Your data."}
+                  ? "Your workout workspace."
+                  : page === "Suggestions"
+                    ? "Let’s make progress."
+                    : page === "Workout log"
+                      ? "Every session is a step forward."
+                      : page === "Exercise library"
+                        ? "Find your next move."
+                        : page === "Health journal"
+                          ? "The bigger picture of you."
+                          : page === "Progress"
+                            ? "Look how far you’ve come."
+                            : page === "Your coach"
+                              ? "Train with a direction."
+                              : "Your space. Your data."}
                 <span className="heading-dot">
                   {page === "Overview" ? "✦" : ""}
                 </span>
               </h1>
               <p>
                 {page === "Overview"
-                  ? "Your training, your health, your journey. All in one place."
-                  : page === "Workout log"
-                    ? "A home for your hard work, small wins, and everything in between."
-                    : page === "Exercise library"
-                      ? "Get to know the equipment. Build confidence, one movement at a time."
-                      : page === "Health journal"
-                        ? "Keep track of your weight, blood sugar, and how you feel."
-                        : page === "Progress"
-                          ? "Real progress is built on consistency, not perfection."
-                          : page === "Your coach"
-                            ? "A clear session, an honest log, and a stronger foundation."
-                            : "Manage your private journal and keep a backup of your progress."}
+                  ? "Start an exercise, track your session, and review your logs."
+                  : page === "Suggestions"
+                    ? "Your training, your health, your journey. All in one place."
+                    : page === "Workout log"
+                      ? "A home for your hard work, small wins, and everything in between."
+                      : page === "Exercise library"
+                        ? "Get to know the equipment. Build confidence, one movement at a time."
+                        : page === "Health journal"
+                          ? "Keep track of your weight, blood sugar, and how you feel."
+                          : page === "Progress"
+                            ? "Real progress is built on consistency, not perfection."
+                            : page === "Your coach"
+                              ? "A clear session, an honest log, and a stronger foundation."
+                              : "Manage your private journal and keep a backup of your progress."}
               </p>
             </div>
             <div className="page-heading-action">
@@ -1478,6 +1705,44 @@ export default function App() {
           </div>
 
           {page === "Overview" && (
+            <>
+              <section
+                className="panel current-session"
+                aria-label="Current workout session"
+              >
+                <div className="section-heading">
+                  <div>
+                    <h2>
+                      {draft ? workoutFocus(draft.entries) : "Current session"}
+                    </h2>
+                    <p>
+                      {draft
+                        ? `Started ${formatDate(draft.date)} · Finish when you're done.`
+                        : "Choose an exercise to start your next session."}
+                    </p>
+                  </div>
+                </div>
+                {loadedDraft.error ? (
+                  <div className="form-error" role="alert">
+                    {loadedDraft.error}
+                  </div>
+                ) : (
+                  <LiveWorkout
+                    draft={draft}
+                    savedWorkouts={data.workouts}
+                    storageError=""
+                    onChange={changeDraft}
+                    onSave={finishSession}
+                    onAdd={addWorkout}
+                    onEdit={(entryId) =>
+                      setModal({ type: "live-workout", entryId })
+                    }
+                  />
+                )}
+              </section>
+            </>
+          )}
+          {page === "Suggestions" && (
             <>
               <div
                 className={`overview-top${data.coach ? " coached-overview" : ""}`}
@@ -1594,7 +1859,6 @@ export default function App() {
                           <button
                             key={item.exerciseId}
                             className="plan-movement"
-                            aria-label={`View ${exercise.name} suggestion`}
                             onClick={() =>
                               setModal({ type: "exercise", exercise })
                             }
@@ -1653,6 +1917,10 @@ export default function App() {
                   </section>
                 )}
               </div>
+            </>
+          )}
+          {page === "Overview" && (
+            <>
               <div className="section-toolbar">
                 <h2>
                   Your week at a glance{" "}
@@ -1757,7 +2025,7 @@ export default function App() {
                   <div className="section-heading">
                     <div>
                       <h2>Build your rhythm</h2>
-                      <p>Every logged session is a win.</p>
+                      <p>See your training and open any day’s logs.</p>
                     </div>
                     <span className="legend">
                       <span /> Workout logged
@@ -1765,19 +2033,28 @@ export default function App() {
                   </div>
                   <div className="training-week">
                     {days.map((day) => {
-                      const count = weekWorkouts.filter(
+                      const dayWorkouts = weekWorkouts.filter(
                         (w) => w.date === day,
-                      ).length;
+                      );
+                      const count = dayWorkouts.length;
+                      const focus = count
+                        ? workoutFocus(
+                            dayWorkouts.flatMap((workout) => workout.entries),
+                          )
+                        : "";
                       return (
                         <button
                           key={day}
                           className={`training-day ${day === date ? "selected" : ""}`}
-                          onClick={() => setDate(day)}
+                          onClick={() => {
+                            setDate(day);
+                            setModal({ type: "day-logs", date: day });
+                          }}
                           aria-pressed={day === date}
-                          aria-label={`${formatDate(day)}: ${count} workout ${count === 1 ? "log" : "logs"}`}
                         >
                           <span
                             className={`training-marker ${count ? "logged" : ""}`}
+                            aria-hidden="true"
                           >
                             {count ? <Check size={18} /> : <span>—</span>}
                           </span>
@@ -1794,10 +2071,33 @@ export default function App() {
                               ? `${count} ${count === 1 ? "log" : "logs"}`
                               : "No log"}
                           </span>
+                          {focus && (
+                            <span className="training-focus">{focus}</span>
+                          )}
+                          <span className="sr-only">
+                            {formatDate(day)}: {count} workout{" "}
+                            {count === 1 ? "log" : "logs"}
+                            {focus ? ` · ${focus}` : ""}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
+                  {!sessionDays && (
+                    <div className="week-empty">
+                      <Dumbbell size={24} aria-hidden="true" />
+                      <div>
+                        <strong>No workouts logged this week</strong>
+                        <p>
+                          Your days are ready when you are. Start a session or
+                          open a day to review its logs.
+                        </p>
+                      </div>
+                      <button className="button secondary" onClick={addWorkout}>
+                        Start a session
+                      </button>
+                    </div>
+                  )}
                   <div className="activity-footer">
                     <span>
                       <span className="green-dot" />
@@ -1835,15 +2135,26 @@ export default function App() {
                     </div>
                   )}
                   <button className="add-session" onClick={addWorkout}>
-                    <Plus size={17} /> A new day. A new session.
+                    <Plus size={17} />{" "}
+                    {data.workouts.some(
+                      (workout) => workout.date === localDate(),
+                    )
+                      ? "Add more to today’s session"
+                      : "Start today’s session"}
                   </button>
-                  <div className="first-milestone">
-                    <span>✦</span>
-                    <div>
-                      <strong>The hardest part? Starting.</strong>
-                      <p>Your first gym day: December 7, 2026. You did that.</p>
+                  {data.workouts.some(
+                    (workout) => workout.id === "first-session",
+                  ) && (
+                    <div className="first-milestone">
+                      <span>✦</span>
+                      <div>
+                        <strong>The hardest part? Starting.</strong>
+                        <p>
+                          Your first gym day: December 7, 2026. You did that.
+                        </p>
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </section>
               </div>
               <div className="section-toolbar">
@@ -1968,10 +2279,15 @@ export default function App() {
               </div>
               <div className="exercise-grid preview-grid">
                 {exercises
-                  .filter((e) =>
-                    ["cycle", "rowing", "chest-press", "biceps-curl"].includes(
-                      e.id,
-                    ),
+                  .filter(
+                    (e) =>
+                      !startedToday.has(e.id) &&
+                      [
+                        "cycle",
+                        "rowing",
+                        "chest-press",
+                        "biceps-curl",
+                      ].includes(e.id),
                   )
                   .map((exercise) => (
                     <ExerciseCard key={exercise.id} exercise={exercise} />
@@ -1996,6 +2312,12 @@ export default function App() {
                 </span>
               </div>
               <div className="filter-toolbar">
+                <button
+                  className="button secondary"
+                  onClick={() => setModal({ type: "workout" })}
+                >
+                  Enter a past workout instead
+                </button>
                 <label className="search-field">
                   <Search size={18} />
                   <input
@@ -2166,10 +2488,10 @@ export default function App() {
                 />
               )}
               <p className="library-disclaimer">
-                <CircleHelp size={15} /> Equipment models vary. The cycle cross trainer
-                entry uses an exercise reference. Ask
-                your trainer to identify equipment and demonstrate correct
-                setup. Some movement photos:{" "}
+                <CircleHelp size={15} /> Equipment models vary. The cycle cross
+                trainer entry uses an exercise reference. Ask your trainer to
+                identify equipment and demonstrate correct setup. Some movement
+                photos:{" "}
                 <a
                   href="https://github.com/yuhonas/free-exercise-db"
                   target="_blank"
@@ -2547,134 +2869,159 @@ export default function App() {
           {page === "Settings" && (
             <div className="settings-stack">
               <section className="panel settings-card">
-                <span className="stat-icon green">
-                  <Cloud size={23} />
+                <span className="stat-icon purple">
+                  <ShieldCheck size={23} />
                 </span>
                 <div className="settings-card-body">
-                  <h2>Google Sheets sync</h2>
+                  <h2>
+                    {testingMode
+                      ? "Isolated testing workspace"
+                      : "Developer testing mode"}
+                  </h2>
                   <p>
-                    Connect your private Google Sheet via Apps Script to access
-                    and edit your workouts from any browser or device. Your
-                    browser stays cached locally, and changes sync with your
-                    Sheet.
+                    Test workouts, health logs, coaching, imports, and backups
+                    using separate browser storage. Google Sheets connections
+                    and online data cannot be changed in testing mode.
                   </p>
-                  <div className="sheets-form">
-                    <label>
-                      Apps Script Web App URL
-                      <input
-                        type="url"
-                        value={sheetUrlDraft}
-                        onChange={(e) => setSheetUrlDraft(e.target.value)}
-                        placeholder="https://script.google.com/macros/s/.../exec"
-                      />
-                    </label>
-                    <label>
-                      Sync key <span className="optional">optional</span>
-                      <input
-                        type="password"
-                        value={sheetKeyDraft}
-                        onChange={(e) => setSheetKeyDraft(e.target.value)}
-                        placeholder="Optional passcode matching SYNC_KEY in Code.gs"
-                      />
-                    </label>
-                    <label className="coach-confirm">
-                      <input
-                        type="checkbox"
-                        checked={sheetAutoDraft}
-                        onChange={(e) => setSheetAutoDraft(e.target.checked)}
-                      />
-                      Automatically sync on load and when saving changes
-                    </label>
-                  </div>
-                  <div className="button-row">
-                    <button
-                      type="button"
-                      className="button primary"
-                      disabled={syncStatus === "syncing"}
-                      onClick={() => {
-                        if (!isValidSyncUrl(sheetUrlDraft)) {
-                          setError(
-                            "Enter a valid https:// Apps Script Web App URL.",
-                          );
-                          return;
-                        }
-                        const nextCfg: SheetsSyncConfig = {
-                          url: sheetUrlDraft.trim(),
-                          key: sheetKeyDraft,
-                          autoSync: sheetAutoDraft,
-                          ...(sheetsConfig.lastSyncedAt
-                            ? { lastSyncedAt: sheetsConfig.lastSyncedAt }
-                            : {}),
-                        };
-                        saveSheetsConfig(nextCfg);
-                        setSheetsConfig(nextCfg);
-                        void syncPull(nextCfg, true);
-                      }}
-                    >
-                      <RefreshCw size={16} /> Save & pull from Sheet
-                    </button>
-                    <button
-                      type="button"
-                      className="button secondary"
-                      disabled={syncStatus === "syncing"}
-                      onClick={() => {
-                        if (!isValidSyncUrl(sheetUrlDraft)) {
-                          setError(
-                            "Enter a valid https:// Apps Script Web App URL.",
-                          );
-                          return;
-                        }
-                        const nextCfg: SheetsSyncConfig = {
-                          url: sheetUrlDraft.trim(),
-                          key: sheetKeyDraft,
-                          autoSync: sheetAutoDraft,
-                          ...(sheetsConfig.lastSyncedAt
-                            ? { lastSyncedAt: sheetsConfig.lastSyncedAt }
-                            : {}),
-                        };
-                        saveSheetsConfig(nextCfg);
-                        setSheetsConfig(nextCfg);
-                        void syncPush(nextCfg, data, true);
-                      }}
-                    >
-                      <Upload size={16} /> Push local → Sheet
-                    </button>
-                    {sheetsConfig.url && (
+                  <button
+                    className="button secondary"
+                    onClick={switchTestingMode}
+                  >
+                    {testingMode ? "Exit testing mode" : "Enter testing mode"}
+                  </button>
+                </div>
+              </section>
+              {!testingMode && (
+                <section className="panel settings-card">
+                  <span className="stat-icon green">
+                    <Cloud size={23} />
+                  </span>
+                  <div className="settings-card-body">
+                    <h2>Google Sheets sync</h2>
+                    <p>
+                      Connect your private Google Sheet via Apps Script to
+                      access and edit your workouts from any browser or device.
+                      Your browser stays cached locally, and changes sync with
+                      your Sheet.
+                    </p>
+                    <div className="sheets-form">
+                      <label>
+                        Apps Script Web App URL
+                        <input
+                          type="url"
+                          value={sheetUrlDraft}
+                          onChange={(e) => setSheetUrlDraft(e.target.value)}
+                          placeholder="https://script.google.com/macros/s/.../exec"
+                        />
+                      </label>
+                      <label>
+                        Sync key <span className="optional">optional</span>
+                        <input
+                          type="password"
+                          value={sheetKeyDraft}
+                          onChange={(e) => setSheetKeyDraft(e.target.value)}
+                          placeholder="Optional passcode matching SYNC_KEY in Code.gs"
+                        />
+                      </label>
+                      <label className="coach-confirm">
+                        <input
+                          type="checkbox"
+                          checked={sheetAutoDraft}
+                          onChange={(e) => setSheetAutoDraft(e.target.checked)}
+                        />
+                        Automatically sync on load and when saving changes
+                      </label>
+                    </div>
+                    <div className="button-row">
+                      <button
+                        type="button"
+                        className="button primary"
+                        disabled={syncStatus === "syncing"}
+                        onClick={() => {
+                          if (!isValidSyncUrl(sheetUrlDraft)) {
+                            setError(
+                              "Enter a valid https:// Apps Script Web App URL.",
+                            );
+                            return;
+                          }
+                          const nextCfg: SheetsSyncConfig = {
+                            url: sheetUrlDraft.trim(),
+                            key: sheetKeyDraft,
+                            autoSync: sheetAutoDraft,
+                            ...(sheetsConfig.lastSyncedAt
+                              ? { lastSyncedAt: sheetsConfig.lastSyncedAt }
+                              : {}),
+                          };
+                          saveSheetsConfig(nextCfg);
+                          setSheetsConfig(nextCfg);
+                          void syncPull(nextCfg, true);
+                        }}
+                      >
+                        <RefreshCw size={16} /> Save & pull from Sheet
+                      </button>
                       <button
                         type="button"
                         className="button secondary"
                         disabled={syncStatus === "syncing"}
                         onClick={() => {
-                          const cleared: SheetsSyncConfig = {
-                            url: "",
-                            key: "",
-                            autoSync: true,
-                            disconnected: true,
+                          if (!isValidSyncUrl(sheetUrlDraft)) {
+                            setError(
+                              "Enter a valid https:// Apps Script Web App URL.",
+                            );
+                            return;
+                          }
+                          const nextCfg: SheetsSyncConfig = {
+                            url: sheetUrlDraft.trim(),
+                            key: sheetKeyDraft,
+                            autoSync: sheetAutoDraft,
+                            ...(sheetsConfig.lastSyncedAt
+                              ? { lastSyncedAt: sheetsConfig.lastSyncedAt }
+                              : {}),
                           };
-                          saveSheetsConfig(cleared);
-                          setSheetsConfig(cleared);
-                          setSheetUrlDraft("");
-                          setSheetKeyDraft("");
-                          setSheetAutoDraft(true);
-                          setSyncStatus("idle");
-                          setSyncMessage("");
-                          setToast("Google Sheets sync disconnected.");
+                          saveSheetsConfig(nextCfg);
+                          setSheetsConfig(nextCfg);
+                          void syncPush(nextCfg, data, true);
                         }}
                       >
-                        Disconnect
+                        <Upload size={16} /> Push local → Sheet
                       </button>
+                      {sheetsConfig.url && (
+                        <button
+                          type="button"
+                          className="button secondary"
+                          disabled={syncStatus === "syncing"}
+                          onClick={() => {
+                            const cleared: SheetsSyncConfig = {
+                              url: "",
+                              key: "",
+                              autoSync: true,
+                              disconnected: true,
+                            };
+                            saveSheetsConfig(cleared);
+                            setSheetsConfig(cleared);
+                            setSheetUrlDraft("");
+                            setSheetKeyDraft("");
+                            setSheetAutoDraft(true);
+                            setSyncStatus("idle");
+                            setSyncMessage("");
+                            setToast("Google Sheets sync disconnected.");
+                          }}
+                        >
+                          Disconnect
+                        </button>
+                      )}
+                    </div>
+                    {(syncMessage || sheetsConfig.lastSyncedAt) && (
+                      <p className="small-text">
+                        {syncMessage ? `${syncMessage} ` : ""}
+                        {sheetsConfig.lastSyncedAt
+                          ? `Last synced: ${new Date(sheetsConfig.lastSyncedAt).toLocaleString()}`
+                          : ""}
+                      </p>
                     )}
                   </div>
-                  {(syncMessage || sheetsConfig.lastSyncedAt) && (
-                    <p className="small-text">
-                      {syncMessage ? `${syncMessage} ` : ""}
-                      {sheetsConfig.lastSyncedAt
-                        ? `Last synced: ${new Date(sheetsConfig.lastSyncedAt).toLocaleString()}`
-                        : ""}
-                    </p>
-                  )}
-                </div>
-              </section>
+                </section>
+              )}
               <section className="panel settings-card">
                 <span className="stat-icon purple">
                   <ShieldCheck size={23} />
@@ -2683,9 +3030,9 @@ export default function App() {
                   <h2>Personal means personal.</h2>
                   <p>
                     Your workouts and health readings are stored in this
-                    browser’s local storage. There is no account, cloud
-                    database, or automatic syncing. GitHub Pages serves the app,
-                    not your personal logs. Anyone with access to this browser
+                    browser’s local storage. Google Sheets sync is optional and
+                    disabled in testing mode. GitHub Pages serves the app, not
+                    your personal logs. Anyone with access to this browser
                     profile can access this journal.
                   </p>
                   <div className="privacy-bullets">
@@ -2738,8 +3085,8 @@ export default function App() {
                     />
                   </div>
                   <p className="small-text">
-                    Import replaces your current journal after confirmation. It
-                    does not merge entries.
+                    Import replaces your current journal after confirmation.
+                    Same-day sessions in the backup are combined.
                   </p>
                 </div>
               </section>
@@ -2770,7 +3117,9 @@ export default function App() {
                 <div>
                   <h2>Start fresh</h2>
                   <p>
-                    Reset your journal to the original December 7 session. This
+                    {testingMode
+                      ? "Reset your testing journal to an empty workspace. This"
+                      : "Reset your journal to the original December 7 session. This"}
                     removes all added workouts and health readings on this
                     device. Export a backup first.
                   </p>
@@ -2812,6 +3161,14 @@ export default function App() {
           </button>
         </div>
       )}
+      {modal?.type === "profile" && (
+        <ProfileForm
+          name={profileName}
+          error={profileError}
+          onSave={saveProfile}
+          onClose={() => setModal(null)}
+        />
+      )}
       {modal?.type === "workout" && (
         <WorkoutForm
           workout={modal.workout}
@@ -2822,48 +3179,56 @@ export default function App() {
         />
       )}
       {modal?.type === "live-workout" && (
-        <ModalShell title="Today's workout" eyebrow="YOUR WORKOUT JOURNAL" onClose={() => setModal(null)} wide>
+        <ModalShell
+          title={modal.entryId ? "Edit exercise" : "Start an exercise"}
+          eyebrow="YOUR WORKOUT JOURNAL"
+          onClose={() => setModal(null)}
+          wide
+        >
           {loadedDraft.error ? (
-            <div className="form-error" role="alert">{loadedDraft.error}</div>
+            <div className="form-error" role="alert">
+              {loadedDraft.error}
+            </div>
           ) : (
             <LiveWorkout
               draft={draft}
+              setup
               initialExerciseId={modal.exerciseId}
+              initialEntryId={modal.entryId}
               savedWorkouts={data.workouts}
               storageError={error || storageError}
-              onChange={(next) => {
-                try {
-                  if (next) localStorage.setItem(draftKey, JSON.stringify(next));
-                  else localStorage.removeItem(draftKey);
-                  setDraft(next);
-                  setError("");
-                  return true;
-                } catch (cause) {
-                  setError(`Could not save your workout draft on this device. ${cause instanceof Error ? cause.message : "Check browser storage."}`);
-                  return false;
-                }
+              onChange={changeDraft}
+              onSave={finishSession}
+              onStarted={() => {
+                setModal(null);
+                navigate("Overview");
               }}
-              onSave={(workout) => {
-                if (syncStatus === "syncing") {
-                  setError("Wait for the current Google Sheet sync to finish before saving your workout.");
-                  return false;
-                }
-                if (!saveWorkout(workout)) return false;
-                try {
-                  localStorage.removeItem(draftKey);
-                  setDraft(null);
-                  setModal(null);
-                } catch (cause) {
-                  setError(`Workout saved, but the draft could not be cleared. ${cause instanceof Error ? cause.message : "Check browser storage."}`);
-                }
-                return true;
-              }}
-              onManual={() => setModal({
-                type: "workout",
-                ...(modal.exerciseId ? { exerciseId: modal.exerciseId } : {}),
-              })}
             />
           )}
+        </ModalShell>
+      )}
+      {modal?.type === "day-logs" && (
+        <ModalShell
+          title={`Workout logs · ${formatDate(modal.date)}`}
+          onClose={() => setModal(null)}
+          wide
+        >
+          <div className="day-log-list">
+            {sortedWorkouts
+              .filter((workout) => workout.date === modal.date)
+              .map((workout) => (
+                <WorkoutRow key={workout.id} workout={workout} />
+              ))}
+            {!sortedWorkouts.some((workout) => workout.date === modal.date) && (
+              <p>No completed sessions logged for this day.</p>
+            )}
+            {draft?.date === modal.date && (
+              <p>
+                Your current session is still in progress. Finish it from the
+                homepage to add it to these logs.
+              </p>
+            )}
+          </div>
         </ModalShell>
       )}
       {modal?.type === "health" && (
@@ -2936,7 +3301,10 @@ export default function App() {
             <button
               className="button primary full-width"
               onClick={() =>
-                setModal({ type: "live-workout", exerciseId: modal.exercise.id })
+                setModal({
+                  type: "live-workout",
+                  exerciseId: modal.exercise.id,
+                })
               }
             >
               <Plus size={17} /> Add to a workout
@@ -3017,8 +3385,10 @@ export default function App() {
           <div className="confirm-content">
             <p>
               All added workouts and health readings will be removed. Only your
-              original December 7 session will remain. Download a backup first
-              if you want to keep your data.
+              {testingMode
+                ? "testing journal will become empty"
+                : "original December 7 session will remain"}
+              . Download a backup first if you want to keep your data.
             </p>
             {error && (
               <div className="form-error" role="alert">
@@ -3037,12 +3407,16 @@ export default function App() {
                 onClick={() => {
                   if (
                     save(
-                      initialData(),
-                      "Journal reset to your first session.",
+                      freshData(),
+                      testingMode
+                        ? "Testing journal reset."
+                        : "Journal reset to your first session.",
                       true,
                     )
-                  )
+                  ) {
+                    if (testingMode && !changeDraft(null)) return;
                     setResetConfirm(false);
+                  }
                 }}
               >
                 Reset journal
@@ -3129,7 +3503,9 @@ function WorkoutDetail({
                   {exercise.category} · {exercise.muscle}
                 </span>
                 {entry.start && entry.end && (
-                  <span>{clockLabel(entry.start)} – {clockLabel(entry.end)}</span>
+                  <span>
+                    {clockLabel(entry.start)} – {clockLabel(entry.end)}
+                  </span>
                 )}
               </div>
               <div className="detail-exercise-value">

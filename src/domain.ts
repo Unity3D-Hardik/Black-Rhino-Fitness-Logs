@@ -34,7 +34,8 @@ export const exercises: Exercise[] = [
     muscle: "Full body · Legs · Endurance",
     image: "./exercises/cycle-cross-trainer.webp",
     combinedImage: true,
-    description: "A low-impact cycle cross trainer that uses both your arms and legs.",
+    description:
+      "A low-impact cycle cross trainer that uses both your arms and legs.",
     tip: "Start slowly and keep your shoulders relaxed. Use a smooth pace and avoid leaning on the handles.",
   },
   {
@@ -42,7 +43,8 @@ export const exercises: Exercise[] = [
     name: "Rowing Machine",
     category: "Cardio",
     muscle: "Full body · Back · Biceps · Legs · Endurance",
-    image: "./exercises/rowing-with-rowing-machine-video-exercise-guide-tips-1024x576.webp",
+    image:
+      "./exercises/rowing-with-rowing-machine-video-exercise-guide-tips-1024x576.webp",
     combinedImage: true,
     description: "A seated pull-and-drive movement for full-body cardio.",
     tip: "Drive with your legs, lean back slightly, then pull. Ask a trainer to check your technique.",
@@ -74,8 +76,7 @@ export const exercises: Exercise[] = [
     muscle: "Legs · Endurance",
     image: "./exercises/walking.webp",
     combinedImage: true,
-    description:
-      "An easy outdoor walk. Record steps, time, or both.",
+    description: "An easy outdoor walk. Record steps, time, or both.",
     tip: "Choose a comfortable pace and a safe route. No need to estimate time from your step count.",
   },
   {
@@ -1342,6 +1343,33 @@ export function targetsMuscleGroup(
   return muscleGroups[group].some((muscle) => muscles.includes(muscle));
 }
 
+export function workoutFocus(entries: { exerciseId: string }[]): string {
+  const movements = entries.map((entry) =>
+    exercises.find((exercise) => exercise.id === entry.exerciseId),
+  );
+  const groups = new Set<MuscleGroup>();
+  for (const exercise of movements) {
+    if (!exercise || exercise.category !== "Strength") continue;
+    const primary = exercise.muscle.split(" · ")[0]!;
+    const group = (Object.keys(muscleGroups) as MuscleGroup[]).find((group) =>
+      muscleGroups[group].some((muscle) => muscle === primary),
+    );
+    if (group) groups.add(group);
+  }
+  if (groups.size) {
+    return (Object.keys(muscleGroups) as MuscleGroup[])
+      .filter((group) => groups.has(group))
+      .join(" / ");
+  }
+  return (
+    [
+      ...new Set(
+        movements.flatMap((exercise) => (exercise ? [exercise.category] : [])),
+      ),
+    ].join(" / ") || "Workout"
+  );
+}
+
 export type WorkoutEntry = {
   exerciseId: string;
   minutes: number;
@@ -1364,6 +1392,139 @@ export type Workout = {
   coachingStage?: Stage;
   feedback?: WorkoutFeedback;
 };
+
+function hasDefaultWorkoutTitle(workout: Workout): boolean {
+  if (workout.title === "My daily workout") return true;
+  const datedTitle = /^Workout\s*[-\u2013\u2014]\s*(\d{1,2})\s+([a-z]+)$/i.exec(
+    workout.title,
+  );
+  const date = parseDate(workout.date);
+  return (
+    datedTitle !== null &&
+    Number(datedTitle[1]) === date.getDate() &&
+    datedTitle[2]!.toLowerCase() ===
+      date.toLocaleDateString("en-US", { month: "long" }).toLowerCase()
+  );
+}
+
+export function mergeDailyWorkouts(workouts: Workout[]): Workout[] {
+  const byDate = new Map<string, Workout[]>();
+  for (const workout of workouts) {
+    const day = byDate.get(workout.date) ?? [];
+    day.push(workout);
+    byDate.set(workout.date, day);
+  }
+  return [...byDate.values()].map((day) => {
+    if (day.length === 1) {
+      const workout = day[0]!;
+      return hasDefaultWorkoutTitle(workout)
+        ? { ...workout, title: workoutFocus(workout.entries) }
+        : workout;
+    }
+    const ordered = [...day].sort(
+      (a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id),
+    );
+    const seen = new Set<string>();
+    const entries = ordered
+      .flatMap((workout) =>
+        workout.entries.map((entry) => ({
+          entry,
+          start: entry.start ?? workout.start,
+        })),
+      )
+      .sort((a, b) => a.start.localeCompare(b.start))
+      .map(({ entry }) => entry)
+      .filter((entry) => {
+        if (!entry.liveId) return true;
+        const key = JSON.stringify([
+          entry.liveId,
+          entry.exerciseId,
+          entry.minutes,
+          entry.sets,
+          entry.reps,
+          entry.weight,
+          entry.steps,
+          entry.start,
+          entry.end,
+        ]);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    const feedbacks = ordered.flatMap((workout) =>
+      workout.feedback ? [workout.feedback] : [],
+    );
+    const recoveryOrder = { ready: 0, sore: 1, pain: 2, unwell: 3 };
+    const feedback: WorkoutFeedback | undefined = feedbacks.length
+      ? {
+          effort: Math.max(...feedbacks.map((item) => item.effort)),
+          technique: feedbacks.some((item) => item.technique === "learning")
+            ? "learning"
+            : "confident",
+          recovery: feedbacks.reduce((worst, item) =>
+            recoveryOrder[item.recovery] > recoveryOrder[worst.recovery]
+              ? item
+              : worst,
+          ).recovery,
+        }
+      : undefined;
+    const coachingStage = ordered
+      .flatMap((workout) =>
+        workout.coachingStage ? [workout.coachingStage] : [],
+      )
+      .sort((a, b) => stages.indexOf(a) - stages.indexOf(b))[0];
+    const sourceNotes = [
+      ...new Set(
+        ordered.map((workout) => workout.notes).filter((note) => note.trim()),
+      ),
+    ];
+    const originalNotes = sourceNotes.join("\n\n");
+    const notes = ordered.flatMap((workout) => {
+      const details: string[] = [];
+      const nameNote = `Original session name (${workout.start}–${workout.end}): ${workout.title}`;
+      if (
+        !hasDefaultWorkoutTitle(workout) &&
+        workout.title !== workoutFocus(workout.entries) &&
+        !originalNotes.includes(nameNote)
+      )
+        details.push(nameNote);
+      if (
+        workout.feedback &&
+        JSON.stringify(workout.feedback) !== JSON.stringify(feedback)
+      ) {
+        const feedbackNote = `Original feedback (${workout.start}–${workout.end}): ${JSON.stringify(workout.feedback)}`;
+        if (!originalNotes.includes(feedbackNote)) details.push(feedbackNote);
+      }
+      if (workout.coachingStage && workout.coachingStage !== coachingStage) {
+        const stageNote = `Original coaching stage (${workout.start}–${workout.end}): ${workout.coachingStage}`;
+        if (!originalNotes.includes(stageNote)) details.push(stageNote);
+      }
+      return details.filter((note) => note.trim());
+    });
+    return {
+      ...ordered[0]!,
+      title: workoutFocus(entries),
+      start: ordered[0]!.start,
+      end: ordered
+        .map((workout) => workout.end)
+        .sort()
+        .pop()!,
+      entries,
+      notes: [
+        ...sourceNotes.filter(
+          (note) =>
+            !sourceNotes.some(
+              (other) => other !== note && other.includes(note),
+            ),
+        ),
+        ...new Set(notes),
+      ].join("\n\n"),
+      ...(feedback ? { feedback } : {}),
+      ...(coachingStage ? { coachingStage } : {}),
+    };
+  });
+}
+
 export const stages = [
   "foundation",
   "beginner",
@@ -1659,7 +1820,9 @@ export function suggestedPlan(workouts: Workout[], date: string) {
       .sort()
       .pop()!;
     const recentDays = new Set(
-      focus.groups.flatMap((group) => [...(recentDaysByGroup.get(group) ?? [])]),
+      focus.groups.flatMap((group) => [
+        ...(recentDaysByGroup.get(group) ?? []),
+      ]),
     ).size;
     return { focus, trainedOnLastDay, mostRecentForFocus, recentDays, index };
   });
@@ -1812,8 +1975,11 @@ export function validateData(value: unknown): AppData {
         (e.steps !== undefined &&
           (!number(e.steps, 0, 1000000) || !Number.isInteger(e.steps))) ||
         ((e.start !== undefined || e.end !== undefined) &&
-          (!time(e.start) || !time(e.end) || e.start < w.start ||
-            e.end > w.end || e.end < e.start)) ||
+          (!time(e.start) ||
+            !time(e.end) ||
+            e.start < w.start ||
+            e.end > w.end ||
+            e.end < e.start)) ||
         (e.liveId !== undefined && (!text(e.liveId) || !e.liveId)) ||
         !(
           e.minutes > 0 ||

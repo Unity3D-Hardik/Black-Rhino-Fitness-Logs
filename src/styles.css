@@ -274,9 +274,11 @@ img {
   border-top: 1px solid var(--border);
 }
 .avatar {
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  flex-shrink: 0;
+  padding: 0;
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -284,7 +286,27 @@ img {
   color: #8964b6;
   font-size: 12px;
   font-weight: 650;
+  line-height: 1;
   border: 3px solid #f6f2fb;
+}
+.brand-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 22px;
+}
+.sidebar-profile div {
+  min-width: 0;
+}
+.sidebar-profile strong {
+  overflow-wrap: anywhere;
+}
+.profile-note {
+  color: #c0c8df;
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 20px;
 }
 .sidebar-profile strong {
   font-size: 10px;
@@ -1774,6 +1796,7 @@ textarea::placeholder {
   margin-top: 23px;
 }
 .table-scroll {
+  position: relative;
   width: 100%;
   max-width: 100%;
   overflow-x: auto;
@@ -2323,6 +2346,27 @@ td > small {
 .live-workout > p {
   margin-bottom: 16px;
   line-height: 1.6;
+}
+.current-session {
+  padding: 24px;
+  margin-bottom: 24px;
+}
+.current-session .modal-footer {
+  flex-wrap: wrap;
+}
+.training-focus {
+  margin-top: 6px;
+  font-size: 10px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.training-day:hover .training-focus,
+.training-day.selected .training-focus {
+  color: #705294;
+}
+.day-log-list {
+  padding: 20px;
 }
 .entry-name .number {
   font-size: 9px;
@@ -4445,6 +4489,11 @@ td > small {
     scroll-behavior: auto !important;
     transition: none !important;
   }
+  @media (max-width: 400px) {
+    .private-badge {
+      display: none;
+    }
+  }
   @media (max-width: 640px) {
     .form input,
     .form select,
@@ -4683,6 +4732,7 @@ h3,
 }
 .coach-profile-form legend,
 .coach-profile-form label,
+.coach-confirm,
 .form label,
 .workout-entry label {
   color: #d6daea;
@@ -5050,4 +5100,429 @@ tbody tr:hover {
 .trend-axis-label,
 .trend-point-label {
   font-size: 9px;
+}
+
+/* Accessible dark surfaces and touch-friendly controls. */
+:root {
+  --muted: #b8bfd3;
+  --control-border: #65708a;
+}
+button,
+.button,
+.icon-button,
+.add-circle,
+.stat-add,
+.avatar,
+.date-switcher button,
+.text-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #d2beff;
+  outline-offset: 3px;
+}
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea,
+.form input,
+.form select,
+.form textarea,
+.filter-toolbar select,
+.sheets-form input {
+  background: #11141c;
+  color: #eef0f7;
+  border-color: var(--control-border);
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+}
+input::placeholder,
+textarea::placeholder,
+.form input::placeholder,
+.form textarea::placeholder,
+.search-field input::placeholder {
+  color: #aeb7ce;
+  opacity: 1;
+}
+input[type="checkbox"],
+input[type="radio"] {
+  width: 24px;
+  height: 24px;
+  accent-color: #bda5ff;
+}
+.coach-confirm,
+.coach-days label {
+  min-height: 44px;
+}
+.button.secondary,
+.icon-button,
+.context-pills > button,
+.filter-pill,
+.muscle-pill,
+.search-field {
+  border-color: var(--control-border);
+}
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 12px 18px;
+  border-radius: 8px;
+  background: #f2ecff;
+  color: #24163f;
+  transform: translateY(-160%);
+}
+.skip-link:focus {
+  transform: translateY(0);
+}
+.testing-badge {
+  color: #e5d9ff;
+  background: #302447;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.testing-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  margin-bottom: 24px;
+  border: 1px solid #9d85d8;
+  border-radius: 10px;
+  background: #251d38;
+}
+.testing-banner strong {
+  color: #eee6ff;
+}
+.testing-banner p {
+  color: #c8bfdb;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.exercise-image-wrap {
+  position: relative;
+}
+.exercise-image-wrap .category-tag,
+.exercise-image-wrap .reference-note {
+  pointer-events: none;
+}
+.dashboard-middle {
+  align-items: start;
+}
+.activity-panel {
+  display: block;
+}
+.training-week {
+  gap: 8px;
+  margin: 20px 0;
+  align-items: stretch;
+}
+.training-day {
+  min-height: 144px;
+  padding: 12px 4px;
+  gap: 6px;
+  border: 1px solid #65708a;
+  background: #1c202d;
+}
+.training-day:hover {
+  background: #29233d;
+  border-color: #bda5ff;
+}
+.training-day.selected {
+  background: #302447;
+  border: 2px solid #cbb3ff;
+}
+.training-marker {
+  background: #262d3e;
+  color: #c2cadd;
+}
+.training-marker.logged {
+  background: #3d2e59;
+  color: #ddccff;
+}
+.training-day .day-name,
+.training-day .day-number,
+.training-day .training-count,
+.training-day .training-focus,
+.training-day.selected .day-name,
+.training-day.selected .training-count,
+.training-day:hover .training-focus,
+.training-day.selected .training-focus {
+  color: #d3d9e9;
+  font-size: 12px;
+  line-height: 1.4;
+  margin-top: 0;
+}
+.training-day .day-number {
+  width: 28px;
+  height: 28px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.training-day.selected .day-number,
+.training-day .day-number.today,
+.training-day:hover .day-number {
+  background: #46335f;
+  color: #f4ecff;
+}
+.training-focus {
+  font-weight: 600;
+}
+.legend,
+.activity-footer > span,
+.activity-footer .text-button {
+  font-size: 12px;
+  color: #bbc3d9;
+}
+.activity-footer {
+  border-color: #515b74;
+  flex-wrap: wrap;
+}
+.week-empty {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px;
+  margin-bottom: 18px;
+  border-radius: 10px;
+  background: #1e2230;
+  border: 1px dashed #65708a;
+}
+.week-empty > svg {
+  color: #cebaff;
+}
+.week-empty > div {
+  flex: 1;
+  min-width: 150px;
+}
+.week-empty strong {
+  color: #f0f2fa;
+  font-size: 14px;
+}
+.week-empty p {
+  color: #b8bfd3;
+  font-size: 13px;
+  line-height: 1.6;
+  margin-top: 6px;
+}
+.context-pills > button,
+.first-milestone,
+.coach-next-strength,
+.coach-stages article,
+.stage-roadmap article {
+  background: #1e2230;
+  border-color: #515b74;
+  color: #e6e8f0;
+}
+.first-milestone strong,
+.coach-next-strength strong {
+  color: #e4d6ff;
+  font-size: 14px;
+}
+.first-milestone p,
+.coach-next-strength span,
+.coach-next-strength small,
+.coach-page p,
+.coach-stage-detail,
+.context-pills > button,
+.optional,
+.legend,
+.muscle,
+.small-empty,
+.wellness-bottom,
+.wellness-reading > span,
+.exercise-card-bottom > span,
+.form-section-title,
+.form-section-title > span,
+.plan-footer,
+.plan-card > p,
+.hero-footnote,
+.hero-footnote > span {
+  color: #b8bfd3;
+  font-size: 12px;
+}
+.summary-strip > span > strong,
+.coach-page h2,
+.entry-name strong,
+.detail-exercise strong {
+  color: #e6ddff;
+}
+.filter-pill.active,
+.category-tabs button.active,
+.context-pills > button.active {
+  background: #3d2e59;
+  color: #f3ebff;
+}
+.coach-safety,
+.medical-note,
+.plan-disclaimer,
+.guidance-note {
+  background: #242234;
+  border-color: #72688a;
+  color: #e0d7ef;
+}
+.coach-safety p,
+.coach-safety strong,
+.medical-note p,
+.guidance-note p {
+  color: #d8d1e4;
+}
+.category-tag.strength {
+  background: #302447;
+  color: #e5d7ff;
+}
+.category-tag.cardio {
+  background: #173426;
+  color: #a3e7c1;
+}
+.category-tag.mobility {
+  background: #173347;
+  color: #afd9ff;
+}
+.library-banner h3,
+.coach-profile-form h3,
+.coach-page h3,
+#modal-title {
+  color: #e8e1f5;
+}
+.coach-profile-form label,
+.coach-profile-form .coach-confirm,
+.coach-profile-form .coach-checkboxes label,
+.coach-profile-form .coach-days label {
+  color: #d3daec;
+}
+.coach-movement-copy strong {
+  color: #e8e1f5;
+}
+.coach-movement-copy b {
+  color: #d8c5ff;
+}
+.coach-movement-copy small,
+.coach-movement-copy strong > span,
+.coach-movement-copy .coach-last-load,
+.coach-stages small {
+  color: #c0c8df;
+  font-size: 12px;
+}
+.coach-stages article.current,
+.coach-page .coach-challenge,
+.coach-daily .coach-challenge {
+  background: #302447;
+  border-color: #bda5ff;
+  color: #e5d7ff;
+}
+.coach-week-grid > div {
+  background: #1e2230;
+  border-color: #65708a;
+  color: #c0c8df;
+}
+.coach-week-grid > .strength {
+  background: #302447;
+  color: #e5d7ff;
+}
+.coach-week-grid strong,
+.coach-week-grid span,
+.coach-week-grid small {
+  font-size: 12px;
+}
+.coach-daily .coach-mini-safety {
+  color: #e1d2ad;
+}
+.coach-completed {
+  color: #a3e7c1 !important;
+}
+.filter-tabs > button {
+  background: #1e2230;
+  color: #d3daec;
+  border-color: var(--control-border);
+}
+.filter-tabs > button.selected {
+  background: #3d2e59;
+  color: #f3ebff;
+}
+.filter-tabs button span,
+.filter-tabs button.selected span {
+  background: #302447;
+  color: #e5d7ff;
+  font-size: 12px;
+}
+.trend-empty,
+.info-note {
+  background: #1e2230;
+  border-color: #65708a;
+}
+.trend-empty p,
+.info-note {
+  color: #c0c8df;
+}
+.trend-empty > span,
+.trend-empty > span:nth-child(even) {
+  background: #30394f;
+}
+.trend-empty p {
+  background: #1e2230d9;
+  font-size: 14px;
+}
+.empty-state h3 {
+  color: #e4e7f5;
+}
+.sheets-form label {
+  color: #c0c8df;
+}
+.trend-axis-label,
+.trend-point-label,
+.trend-chart text {
+  font-size: 12px;
+  fill: #c3cbdf;
+}
+::selection {
+  background: #d6c5ff;
+  color: #201530;
+}
+@media (max-width: 640px) {
+  .training-week {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .training-day {
+    min-height: 128px;
+  }
+  .testing-banner {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .testing-badge {
+    display: none;
+  }
+  .current-session {
+    padding: 16px;
+  }
+  .modal-footer,
+  .button-row {
+    flex-wrap: wrap;
+  }
+  .week-empty .button {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,2 +1,2 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Keep detected text files in LF format, including on Windows.
+* text=auto eol=lf

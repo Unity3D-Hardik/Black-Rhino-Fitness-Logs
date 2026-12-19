@@ -1,5 +1,6 @@
 import { exercises, validateData } from "./domain";
 import type { AppData } from "./domain";
+import { testingMode } from "./runtimeMode";
 
 export const sheetsConfigKey = "form-journal-sheets-v1";
 
@@ -14,6 +15,7 @@ export type SheetsSyncConfig = {
 };
 
 export function defaultSheetsConfig(): SheetsSyncConfig {
+  if (testingMode) return { url: "", key: "", autoSync: false };
   return {
     url: envDefaultUrl,
     key: "",
@@ -22,6 +24,7 @@ export function defaultSheetsConfig(): SheetsSyncConfig {
 }
 
 export function loadSheetsConfig(): SheetsSyncConfig {
+  if (testingMode) return defaultSheetsConfig();
   try {
     const raw = localStorage.getItem(sheetsConfigKey);
     if (!raw) return defaultSheetsConfig();
@@ -43,6 +46,8 @@ export function loadSheetsConfig(): SheetsSyncConfig {
 }
 
 export function saveSheetsConfig(config: SheetsSyncConfig): void {
+  if (testingMode)
+    throw new Error("Google Sheets sync is disabled in testing mode.");
   localStorage.setItem(sheetsConfigKey, JSON.stringify(config));
 }
 
@@ -68,6 +73,8 @@ const exerciseNameMap = Object.fromEntries(
 export async function pullFromSheet(
   config: SheetsSyncConfig,
 ): Promise<{ empty: boolean; data: AppData | null; fetchedAt?: string }> {
+  if (testingMode)
+    throw new Error("Google Sheets sync is disabled in testing mode.");
   const target = new URL(config.url.trim());
   if (config.key.trim()) {
     target.searchParams.set("key", config.key.trim());
@@ -107,6 +114,8 @@ export async function pushToSheet(
   config: SheetsSyncConfig,
   data: AppData,
 ): Promise<{ savedAt?: string }> {
+  if (testingMode)
+    throw new Error("Google Sheets sync is disabled in testing mode.");
   const response = await fetch(config.url.trim(), {
     method: "POST",
     redirect: "follow",

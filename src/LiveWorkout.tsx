@@ -1,8 +1,11 @@
-import { useState } from "react";
-import { elapsed, exercises, localDate } from "./domain";
+import { useEffect, useState } from "react";
+import { elapsed, exercises, localDate, workoutFocus } from "./domain";
 import type { Workout, WorkoutEntry } from "./domain";
+import { testingMode } from "./runtimeMode";
 
-export const draftKey = "form-journal-live-workout-v1";
+export const draftKey = testingMode
+  ? "form-journal-test-live-workout-v1"
+  : "form-journal-live-workout-v1";
 
 type LiveEntry = {
   id: string;
@@ -13,7 +16,18 @@ type LiveEntry = {
   reps: number;
   weight: number;
 };
-export type LiveDraft = { id: string; date: string; entries: LiveEntry[] };
+export type LiveDraft = {
+  id: string;
+  date: string;
+  startedAt?: string;
+  entries: LiveEntry[];
+};
+
+function sessionStart(draft: LiveDraft): string {
+  return (
+    draft.startedAt ?? draft.entries.map((entry) => entry.start).sort()[0]!
+  );
+}
 
 function isLiveDraft(value: unknown): value is LiveDraft {
   if (!value || typeof value !== "object") return false;
@@ -54,7 +68,14 @@ function isLiveDraft(value: unknown): value is LiveDraft {
           (entry.sets === 0 && entry.reps === 0))
       );
     }) &&
-    draft.entries.filter((entry) => entry.end === null).length <= 1
+    draft.entries.filter((entry) => entry.end === null).length <= 1 &&
+    (draft.startedAt === undefined ||
+      (typeof draft.startedAt === "string" &&
+        !Number.isNaN(new Date(draft.startedAt).getTime()) &&
+        localDate(new Date(draft.startedAt)) === draft.date &&
+        draft.entries.every(
+          (entry) => new Date(draft.startedAt!) <= new Date(entry.start),
+        )))
   );
 }
 
@@ -86,43 +107,54 @@ function duration(start: string, end: string): number {
 export function LiveWorkout({
   draft,
   initialExerciseId,
+  initialEntryId,
+  setup = false,
   savedWorkouts,
   onChange,
   onSave,
-  onManual,
+  onStarted,
+  onAdd,
+  onEdit,
   storageError,
 }: {
   draft: LiveDraft | null;
   initialExerciseId?: string | undefined;
+  initialEntryId?: string | undefined;
+  setup?: boolean;
   savedWorkouts: Workout[];
   onChange: (draft: LiveDraft | null) => boolean;
   onSave: (workout: Workout) => boolean;
-  onManual: () => void;
+  onStarted?: () => void;
+  onAdd?: () => void;
+  onEdit?: (id: string) => void;
   storageError: string;
 }) {
+  const editing = draft?.entries.find((entry) => entry.id === initialEntryId);
   const [selected, setSelected] = useState(
-    initialExerciseId ?? exercises[0]!.id,
+    editing?.exerciseId ?? initialExerciseId ?? exercises[0]!.id,
   );
-  const [sets, setSets] = useState("");
-  const [reps, setReps] = useState("");
-  const [weight, setWeight] = useState("");
+  const [sets, setSets] = useState(editing ? String(editing.sets) : "");
+  const [reps, setReps] = useState(editing ? String(editing.reps) : "");
+  const [weight, setWeight] = useState(editing ? String(editing.weight) : "");
   const [error, setError] = useState("");
+  useEffect(() => setError(""), [draft]);
   const exercise = exercises.find((item) => item.id === selected)!;
   const active = draft?.entries.find((entry) => !entry.end);
 
   function start() {
     const now = new Date();
-    if (draft && draft.date !== localDate(now)) {
+    if (!editing && draft && draft.date !== localDate(now)) {
       setError(
-        "This draft is from another day. Save its finished exercises or remove them before starting today.",
+        "This draft is from another day. Record it as a past workout or delete its exercises before starting today.",
       );
       return;
     }
-    if (active) {
+    if (!editing && active) {
       setError("End the current exercise before starting another.");
       return;
     }
     if (
+      !editing &&
       draft?.entries.some((entry) => entry.end && new Date(entry.end) > now)
     ) {
       setError(
@@ -148,6 +180,23 @@ export function LiveWorkout({
       setError("Enter sets and reps; weight must be between 0 and 1000 kg.");
       return;
     }
+    if (editing && draft) {
+      const updated = {
+        ...draft,
+        entries: draft.entries.map((entry) =>
+          entry.id === editing.id
+            ? {
+                ...entry,
+                sets: exercise.category === "Strength" ? setCount : 0,
+                reps: exercise.category === "Strength" ? repCount : 0,
+                weight: exercise.category === "Strength" ? load : 0,
+              }
+            : entry,
+        ),
+      };
+      if (onChange(updated)) onStarted?.();
+      return;
+    }
     const entry: LiveEntry = {
       id: crypto.randomUUID(),
       exerciseId: selected,
@@ -161,6 +210,7 @@ export function LiveWorkout({
       onChange({
         id: draft?.id ?? crypto.randomUUID(),
         date: localDate(now),
+        startedAt: draft ? sessionStart(draft) : entry.start,
         entries: [...(draft?.entries ?? []), entry],
       })
     ) {
@@ -168,6 +218,7 @@ export function LiveWorkout({
       setSets("");
       setReps("");
       setWeight("");
+      onStarted?.();
     }
   }
 
@@ -231,21 +282,21 @@ export function LiveWorkout({
         weight: entry.weight,
       };
     });
-    const existing = [...savedWorkouts]
-      .filter((w) => w.date === draft.date)
-      .sort((a, b) => b.start.localeCompare(a.start))[0];
-    const start = [existing?.start, ...entries.map((entry) => entry.start!)]
-      .filter((v): v is string => !!v)
-      .sort()[0]!;
+    const start = clock(sessionStart(draft));
     const now = new Date();
-    const end = [
-      existing?.end,
-      ...entries.map((entry) => entry.end!),
-      ...(localDate(now) === draft.date ? [clock(now.toISOString())] : []),
-    ]
-      .filter((v): v is string => !!v)
-      .sort()
-      .pop()!;
+    if (localDate(now) !== draft.date) {
+      setError(
+        "Sessions must finish on the day they started. Record these exercises as a past workout from Workout log.",
+      );
+      return;
+    }
+    if (draft.entries.some((entry) => new Date(entry.end!) > now)) {
+      setError(
+        "The clock is earlier than an exercise end. Check your device clock.",
+      );
+      return;
+    }
+    const end = clock(now.toISOString());
     if (elapsed(start, end) <= 0) {
       setError(
         "The session must span at least one clock minute before it can be saved.",
@@ -255,145 +306,189 @@ export function LiveWorkout({
     const alreadySaved = savedWorkouts.find(
       (workout) => workout.id === draft.id,
     );
-    const newEntries = entries.filter(
-      (entry) =>
-        !existing?.entries.some((saved) => saved.liveId === entry.liveId),
-    );
-    const workout: Workout =
-      alreadySaved ??
-      (existing
-        ? {
-            ...existing,
-            start,
-            end,
-            entries: [...existing.entries, ...newEntries],
-          }
-        : {
-            id: draft.id,
-            date: draft.date,
-            title: "My daily workout",
-            start,
-            end,
-            notes: "",
-            entries,
-          });
+    const workout: Workout = alreadySaved ?? {
+      id: draft.id,
+      date: draft.date,
+      title: workoutFocus(entries),
+      start,
+      end,
+      notes: "",
+      entries,
+    };
     if (onSave(workout)) setError("");
   }
 
   return (
     <div className="form live-workout">
-      <p>
-        Exercises stay on this browser until you save the daily workout. Press
-        End when you finish each exercise; times are recorded automatically.
-      </p>
-      {draft && (
+      {!setup && (
         <p>
-          <strong>Draft for {draft.date}</strong> · {draft.entries.length}{" "}
-          exercises
+          Every exercise is saved on this browser automatically. End each
+          exercise, then finish the session to save it to your workout history.
         </p>
       )}
-      <label>
-        Choose an exercise
-        <select
-          value={selected}
-          onChange={(event) => setSelected(event.target.value)}
-        >
-          {exercises.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {exercise.category === "Strength" && (
-        <div className="form-row three">
-          <label>
-            Sets
-            <input
-              type="number"
-              min="1"
-              max="100"
-              step="1"
-              value={sets}
-              onChange={(event) => setSets(event.target.value)}
-            />
-          </label>
-          <label>
-            Reps
-            <input
-              type="number"
-              min="1"
-              max="1000"
-              step="1"
-              value={reps}
-              onChange={(event) => setReps(event.target.value)}
-            />
-          </label>
-          <label>
-            Weight (kg)
-            <input
-              type="number"
-              min="0"
-              max="1000"
-              step="0.1"
-              value={weight}
-              onChange={(event) => setWeight(event.target.value)}
-              placeholder="0"
-            />
-          </label>
-        </div>
+      {!setup && draft && (
+        <p>
+          <strong>
+            Session started at {clock(sessionStart(draft))} on {draft.date}
+          </strong>{" "}
+          · {draft.entries.length} exercises
+        </p>
       )}
-      <button type="button" className="button secondary" onClick={start}>
-        Start exercise
-      </button>
-      <div className="entry-list">
-        {draft?.entries.map((entry) => (
-          <div className="workout-entry" key={entry.id}>
-            <div className="entry-name live-entry-name">
-              <strong>
-                {exercises.find((item) => item.id === entry.exerciseId)!.name}
-              </strong>
-              <span>
-                {clock(entry.start)} –{" "}
-                {entry.end ? clock(entry.end) : "In progress"}
-              </span>
-              {!entry.end && (
-                <button
-                  className="button secondary"
-                  type="button"
-                  onClick={() => end(entry)}
-                >
-                  End exercise
-                </button>
-              )}
-              <button
-                type="button"
-                className="icon-button danger"
-                aria-label={`Remove ${exercises.find((item) => item.id === entry.exerciseId)!.name}`}
-                onClick={() => {
-                  const entries = draft.entries.filter(
-                    (item) => item.id !== entry.id,
-                  );
-                  if (onChange(entries.length ? { ...draft, entries } : null))
-                    setError("");
-                }}
-              >
-                ×
-              </button>
+      {setup && (
+        <>
+          <label>
+            Choose an exercise
+            <select
+              value={selected}
+              disabled={!!editing}
+              onChange={(event) => setSelected(event.target.value)}
+            >
+              {exercises.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {exercise.category === "Strength" && (
+            <div className="form-row three">
+              <label>
+                Sets
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  step="1"
+                  value={sets}
+                  onChange={(event) => setSets(event.target.value)}
+                />
+              </label>
+              <label>
+                Reps
+                <input
+                  type="number"
+                  min="1"
+                  max="1000"
+                  step="1"
+                  value={reps}
+                  onChange={(event) => setReps(event.target.value)}
+                />
+              </label>
+              <label>
+                Weight (kg)
+                <input
+                  type="number"
+                  min="0"
+                  max="1000"
+                  step="0.1"
+                  value={weight}
+                  onChange={(event) => setWeight(event.target.value)}
+                  placeholder="0"
+                />
+              </label>
             </div>
-            {entry.sets > 0 && (
-              <span>
-                {entry.sets} × {entry.reps} reps · {entry.weight} kg
-              </span>
-            )}
-            {entry.end &&
-              exercises.find((item) => item.id === entry.exerciseId)!
-                .category !== "Strength" && (
-                <span>{duration(entry.start, entry.end)} min</span>
-              )}
+          )}
+          {editing && (
+            <p>
+              Started at {clock(editing.start)} ·{" "}
+              {editing.end ? `Ended at ${clock(editing.end)}` : "In progress"}.
+              Times are recorded automatically and cannot be edited.
+            </p>
+          )}
+          {exercise.category !== "Strength" && (
+            <p>
+              Start and end times are recorded automatically. End after at least
+              one minute.
+            </p>
+          )}
+          <button type="button" className="button primary" onClick={start}>
+            {editing ? "Save changes" : "Start exercise"}
+          </button>
+        </>
+      )}
+      {!setup && (
+        <>
+          <div className="entry-list">
+            {draft?.entries.map((entry) => (
+              <div className="workout-entry" key={entry.id}>
+                <div className="entry-name live-entry-name">
+                  <strong>
+                    {
+                      exercises.find((item) => item.id === entry.exerciseId)!
+                        .name
+                    }
+                  </strong>
+                  <span>
+                    {clock(entry.start)} –{" "}
+                    {entry.end ? clock(entry.end) : "In progress"}
+                  </span>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => onEdit?.(entry.id)}
+                    aria-label={`Edit ${exercises.find((item) => item.id === entry.exerciseId)!.name}`}
+                  >
+                    Edit
+                  </button>
+                  {!entry.end && (
+                    <button
+                      className="button secondary"
+                      type="button"
+                      onClick={() => end(entry)}
+                    >
+                      End exercise
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="icon-button danger"
+                    aria-label={`Delete ${exercises.find((item) => item.id === entry.exerciseId)!.name}`}
+                    onClick={() => {
+                      const entries = draft.entries.filter(
+                        (item) => item.id !== entry.id,
+                      );
+                      if (
+                        onChange(
+                          entries.length
+                            ? {
+                                ...draft,
+                                startedAt: sessionStart(draft),
+                                entries,
+                              }
+                            : null,
+                        )
+                      )
+                        setError("");
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+                {entry.sets > 0 && (
+                  <span>
+                    {entry.sets} × {entry.reps} reps · {entry.weight} kg
+                  </span>
+                )}
+                {entry.end &&
+                  exercises.find((item) => item.id === entry.exerciseId)!
+                    .category !== "Strength" && (
+                    <span>{duration(entry.start, entry.end)} min</span>
+                  )}
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+          <div className="modal-footer">
+            <button type="button" className="button secondary" onClick={onAdd}>
+              Add exercise
+            </button>
+            {draft && (
+              <button type="button" className="button primary" onClick={save}>
+                Finish session
+              </button>
+            )}
+          </div>
+        </>
+      )}
       {error && (
         <div className="form-error" role="alert">
           {error}
@@ -404,14 +499,6 @@ export function LiveWorkout({
           {storageError}
         </div>
       )}
-      <div className="modal-footer">
-        <button type="button" className="text-button" onClick={onManual}>
-          Enter a past workout instead
-        </button>
-        <button type="button" className="button primary" onClick={save}>
-          Save daily workout
-        </button>
-      </div>
     </div>
   );
 }

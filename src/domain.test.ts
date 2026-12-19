@@ -10,6 +10,8 @@ import {
   weekDates,
   exercises,
   stages,
+  workoutFocus,
+  mergeDailyWorkouts,
 } from "./domain.ts";
 import type { CoachProfile, Workout } from "./domain.ts";
 import {
@@ -51,6 +53,146 @@ test("first workout preserves the actual session and exercise durations", () => 
   assert.equal(elapsed(data.workouts[0]!.start, data.workouts[0]!.end), 65);
   assert.equal(data.health.length, 0);
 });
+test("session focus uses primary strength muscles and preserves cardio-only labels", () => {
+  assert.equal(
+    workoutFocus([
+      { exerciseId: "chest-press" },
+      { exerciseId: "triceps-pushdown" },
+    ]),
+    "Chest / Triceps",
+  );
+  assert.equal(
+    workoutFocus([{ exerciseId: "seated-row" }, { exerciseId: "biceps-curl" }]),
+    "Back / Biceps",
+  );
+  assert.equal(
+    workoutFocus([{ exerciseId: "cycle" }, { exerciseId: "rowing" }]),
+    "Cardio",
+  );
+  assert.equal(
+    workoutFocus([{ exerciseId: "barbell-squat" }, { exerciseId: "cycle" }]),
+    "Legs",
+  );
+});
+test("dated default workout titles become muscle-group names without changing custom titles or session data", () => {
+  const workout = {
+    ...strengthWorkout("2026-12-11"),
+    notes: "Machine setup checked",
+  };
+  for (const title of [
+    "Workout - 11 December",
+    "Workout \u2013 11 December",
+    "Workout \u2014 11 december",
+  ]) {
+    assert.deepEqual(mergeDailyWorkouts([{ ...workout, title }]), [
+      { ...workout, title: "Chest" },
+    ]);
+  }
+  for (const title of [
+    "The first of many",
+    "Workout - 11 December fundraiser",
+    "Workout - 12 December",
+  ]) {
+    assert.deepEqual(mergeDailyWorkouts([{ ...workout, title }]), [
+      { ...workout, title },
+    ]);
+  }
+});
+test("daily merge preserves exercises, timestamps, notes, and custom names across dates", () => {
+  const early: Workout = {
+    ...strengthWorkout("2026-12-19", "early"),
+    title: "Warm-up",
+    start: "09:37",
+    end: "09:42",
+    notes: "Easy pace",
+    entries: [
+      {
+        exerciseId: "cycle",
+        minutes: 5,
+        sets: 0,
+        reps: 0,
+        weight: 0,
+        start: "09:37",
+        end: "09:42",
+        liveId: "cardio",
+      },
+    ],
+  };
+  const late: Workout = {
+    ...strengthWorkout("2026-12-19", "late"),
+    title: "Legs",
+    start: "10:32",
+    end: "10:45",
+    notes: "Machine setup checked",
+    entries: [
+      {
+        exerciseId: "barbell-squat",
+        minutes: 0,
+        sets: 3,
+        reps: 12,
+        weight: 20,
+        start: "10:32",
+        end: "10:40",
+        liveId: "legs",
+      },
+      {
+        exerciseId: "barbell-squat",
+        minutes: 0,
+        sets: 2,
+        reps: 10,
+        weight: 25,
+        start: "10:40",
+        end: "10:45",
+        liveId: "legs-2",
+      },
+    ],
+  };
+  const previous = strengthWorkout("2026-12-18", "previous");
+  const merged = mergeDailyWorkouts([late, previous, early]);
+  assert.equal(merged.length, 2);
+  const daily = merged.find((workout) => workout.date === early.date)!;
+  assert.deepEqual(daily.entries, [...early.entries, ...late.entries]);
+  assert.equal(daily.id, early.id);
+  assert.equal(daily.title, "Legs");
+  assert.equal(daily.start, "09:37");
+  assert.equal(daily.end, "10:45");
+  assert.match(daily.notes, /Easy pace/);
+  assert.match(daily.notes, /Machine setup checked/);
+  assert.match(daily.notes, /Warm-up/);
+  assert.deepEqual(
+    merged.find((workout) => workout.date === previous.date),
+    previous,
+  );
+  validateData({ version: 1, workouts: merged, health: [] });
+  assert.deepEqual(mergeDailyWorkouts([...merged, late]), merged);
+});
+
+test("merged feedback keeps recovery warnings and preserves original assessments in notes", () => {
+  const early = {
+    ...strengthWorkout("2026-12-19", "early"),
+    entries: [
+      { ...strengthWorkout("2026-12-19").entries[0]!, liveId: "early-entry" },
+    ],
+    feedback: { effort: 8, technique: "learning", recovery: "pain" } as const,
+  };
+  const late = {
+    ...strengthWorkout("2026-12-19", "late"),
+    start: "10:00",
+    end: "11:00",
+    entries: [
+      { ...strengthWorkout("2026-12-19").entries[0]!, liveId: "late-entry" },
+    ],
+    coachingStage: "beginner" as const,
+    feedback: { effort: 4, technique: "confident", recovery: "ready" } as const,
+  };
+  const [merged] = mergeDailyWorkouts([early, late]);
+  assert.deepEqual(merged!.feedback, early.feedback);
+  assert.equal(merged!.coachingStage, "foundation");
+  assert.match(merged!.notes, /"recovery":"ready"/);
+  assert.match(merged!.notes, /beginner/);
+  assert.deepEqual(mergeDailyWorkouts([merged!, late]), [merged]);
+});
+
 test("backup validation rejects invalid numbers, missing exercises, duplicate ids and impossible dates", () => {
   for (const mutate of [
     (d: ReturnType<typeof initialData>) => {
@@ -176,7 +318,12 @@ test("exercise suggestions rotate muscle groups based on recent strength workout
 
 test("suggestions consider training frequency across the previous seven days", () => {
   const workout = (date: string, exerciseId: string): Workout => ({
-    id: date, date, title: date, start: "08:00", end: "09:00", notes: "",
+    id: date,
+    date,
+    title: date,
+    start: "08:00",
+    end: "09:00",
+    notes: "",
     entries: [{ exerciseId, minutes: 0, sets: 3, reps: 10, weight: 0 }],
   });
   const workouts = [
@@ -190,13 +337,21 @@ test("suggestions consider training frequency across the previous seven days", (
 });
 
 test("advanced coach considers the week's actual upper and lower workouts", () => {
-  const profile = { ...coachingProfile(), stage: "intermediate" as const, days: [0, 1, 2, 3, 4, 5, 6] };
+  const profile = {
+    ...coachingProfile(),
+    stage: "intermediate" as const,
+    days: [0, 1, 2, 3, 4, 5, 6],
+  };
   const date = "2026-12-18";
   const scheduled = strengthSchedule(profile);
-  const target = weekDates(date).find((day) => scheduled.includes((new Date(`${day}T12:00:00`).getDay() + 6) % 7))!;
+  const target = weekDates(date).find((day) =>
+    scheduled.includes((new Date(`${day}T12:00:00`).getDay() + 6) % 7),
+  )!;
   const previous = offsetDate(target, -2);
   const workout = strengthWorkout(previous);
-  workout.entries = [{ exerciseId: "chest-press", minutes: 0, sets: 3, reps: 10, weight: 0 }];
+  workout.entries = [
+    { exerciseId: "chest-press", minutes: 0, sets: 3, reps: 10, weight: 0 },
+  ];
   assert.match(coachSession(profile, [workout], target).title, /Lower body/);
 });
 
@@ -215,7 +370,9 @@ test("strength entries require complete sets and reps while supporting untimed s
 test("exercise timestamps round-trip and must fit within the session", () => {
   const data = initialData();
   Object.assign(data.workouts[0]!.entries[0]!, {
-    start: "08:00", end: "08:10", liveId: "entry-1",
+    start: "08:00",
+    end: "08:10",
+    liveId: "entry-1",
   });
   assert.equal(validateData(data).workouts[0]!.entries[0]!.end, "08:10");
   data.workouts[0]!.entries[0]!.end = "09:06";
