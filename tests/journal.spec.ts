@@ -1254,6 +1254,13 @@ test("google sheets sync pushes local logs, pulls updates, and auto-syncs new wo
   await page.getByLabel("Minutes", { exact: true }).fill("10");
   await page.getByRole("button", { name: "Save workout" }).click();
   await expect.poll(() => postCount).toBe(2);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        localStorage.getItem("form-journal-sheet-pending-v1"),
+      ),
+    )
+    .toBeNull();
 
   // Simulate opening in a fresh browser with no localStorage workouts
   await page.evaluate((key) => localStorage.removeItem(key), storageKey);
