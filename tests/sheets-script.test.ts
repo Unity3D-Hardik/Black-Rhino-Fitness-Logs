@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createContext, runInContext } from "node:vm";
 import { initialData } from "../src/domain.ts";
 
@@ -66,7 +67,10 @@ test("Apps Script round-trips exercise times and reads legacy ten-column sheets"
     Session: { getScriptTimeZone: () => "UTC" },
     payload: data,
   });
-  runInContext(readFileSync("google-apps-script\\Code.gs", "utf8"), context);
+  runInContext(
+    readFileSync(join("google-apps-script", "Code.gs"), "utf8"),
+    context,
+  );
   runInContext("writeAllData_(payload, {})", context);
   const roundTrip = JSON.parse(
     JSON.stringify(runInContext("readAllData_().data", context)),
