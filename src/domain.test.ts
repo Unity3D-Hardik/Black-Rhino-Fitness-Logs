@@ -312,8 +312,14 @@ test("exercise suggestions rotate muscle groups based on recent strength workout
   assert.equal(plan.completed, false);
   assert.match(plan.title, /Back & Biceps/);
   assert.match(plan.subtitle, /2026-12-15/);
-  assert.equal(plan.items.length, 3);
+  assert.match(plan.subtitle, /Cardio is optional/);
+  assert.equal(plan.items.length, 4);
   assert.equal(plan.items[0]!.exerciseId, "lat-pulldown");
+  assert.equal(plan.items[3]!.exerciseId, "cycle");
+  assert.match(plan.items[3]!.guidance, /10–15 min easy pace/);
+  const legFocus = plan.options.find((option) => option.id === "legs-core");
+  assert.equal(legFocus?.items[3]!.exerciseId, "walking");
+  assert.match(legFocus?.items[3]!.guidance ?? "", /otherwise rest/);
 });
 
 test("suggestions consider training frequency across the previous seven days", () => {

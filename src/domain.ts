@@ -1675,6 +1675,11 @@ const suggestionFocuses: Array<{
         exerciseId: "dumbbell-hammer-curl",
         guidance: "Biceps · 3 sets of 15, steady elbows",
       },
+      {
+        exerciseId: "cycle",
+        guidance:
+          "Optional cardio · 10–15 min easy pace, light resistance; skip if tired",
+      },
     ],
   },
   {
@@ -1694,6 +1699,11 @@ const suggestionFocuses: Array<{
       {
         exerciseId: "ez-barbell-preacher-curl",
         guidance: "Biceps · 3 sets of 15, controlled lower",
+      },
+      {
+        exerciseId: "cycle",
+        guidance:
+          "Optional cardio · 10–15 min easy pace, light resistance; skip if tired",
       },
     ],
   },
@@ -1715,6 +1725,11 @@ const suggestionFocuses: Array<{
         exerciseId: "hamstring-stretch",
         guidance: "Hamstrings · Gentle mobility after legs",
       },
+      {
+        exerciseId: "walking",
+        guidance:
+          "Optional cardio · 5–10 min easy, flat walk if comfortable; otherwise rest",
+      },
     ],
   },
   {
@@ -1734,6 +1749,11 @@ const suggestionFocuses: Array<{
       {
         exerciseId: "triceps-pushdown",
         guidance: "Triceps · 3 sets of 15, elbows tucked",
+      },
+      {
+        exerciseId: "cycle",
+        guidance:
+          "Optional cardio · 10–15 min easy pace, light resistance; skip if tired",
       },
     ],
   },
@@ -1866,8 +1886,8 @@ export function suggestedPlan(workouts: Workout[], date: string) {
       ? `Workout logged. Recovery comes first · Next focus: ${chosen.label}`
       : `Suggested focus: ${chosen.label}`,
     subtitle: alreadyTrained
-      ? `No additional workout needed today. Based on the past week and your last session (${lastSummary}), here is an idea for tomorrow.`
-      : `Based on the past week and your last workout (${lastSummary}), these movements target well-rested muscle groups.`,
+      ? `No additional workout needed today. Based on the past week and your last session (${lastSummary}), here are optional ideas for tomorrow. Cardio is easy and optional.`
+      : `Based on the past week and your last workout (${lastSummary}), the strength focus targets well-rested muscles. Cardio is optional; keep it easy or skip it if tired.`,
     items: chosen.items,
     options,
   };
