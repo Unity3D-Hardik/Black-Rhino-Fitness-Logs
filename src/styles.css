@@ -2351,6 +2351,22 @@ td > small {
   padding: 24px;
   margin-bottom: 24px;
 }
+.completed-session {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.completed-session .section-heading {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.completed-session .section-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.completed-session + .button-row {
+  margin-top: 20px;
+}
 .current-session .modal-footer {
   flex-wrap: wrap;
 }
@@ -3346,9 +3362,9 @@ td > small {
     position: fixed;
     inset: auto 0 0;
     width: 100%;
-    height: 65px;
+    height: calc(72px + env(safe-area-inset-bottom, 0px));
     flex-direction: row;
-    padding: 0;
+    padding: 0 0 env(safe-area-inset-bottom, 0px);
     background: #fffffff5;
     backdrop-filter: blur(15px);
     border-right: 0;
@@ -3367,12 +3383,16 @@ td > small {
     justify-content: space-around;
   }
   .sidebar .nav-item {
-    padding: 9px 2px;
+    padding: 5px 1px;
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    font-size: 8px;
-    width: 20%;
+    gap: 3px;
+    flex: 1 1 0;
+    font-size: 9px;
+    line-height: 1.15;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
     border-radius: 0;
     justify-content: center;
     background: none;
@@ -3405,26 +3425,34 @@ td > small {
   }
   .topbar {
     height: 58px;
-    padding: 0 20px;
+    padding: 0 16px;
+    gap: 8px;
   }
   .breadcrumb {
-    font-size: 9px;
-    gap: 9px;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .breadcrumb > span,
+  .breadcrumb > svg {
+    display: none;
+  }
+  .breadcrumb strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .private-badge {
-    font-size: 8px;
-    gap: 4px;
-  }
-  .private-badge svg {
-    width: 12px;
+    display: none;
   }
   .topbar-right {
-    gap: 10px;
+    flex: 0 0 auto;
+    gap: 8px;
   }
   .sync-badge {
-    padding: 4px 8px;
-    font-size: 9px;
+    padding: 6px 8px;
+    font-size: 11px;
     gap: 4px;
+    white-space: nowrap;
   }
   .trend-compare {
     padding: 7px 9px;
@@ -3434,15 +3462,15 @@ td > small {
     display: none;
   }
   .topbar .avatar {
-    width: 29px;
-    height: 29px;
-    min-width: 29px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
   }
   .page-heading {
-    align-items: flex-start;
-    position: relative;
+    flex-direction: column;
+    align-items: stretch;
     margin-bottom: 22px;
-    gap: 8px;
+    gap: 14px;
   }
   .page-heading h1 {
     font-size: 22px;
@@ -3451,25 +3479,25 @@ td > small {
     line-height: 1.4;
   }
   .page-heading .eyebrow {
-    font-size: 6.5px;
+    font-size: 10px;
     letter-spacing: 1.4px;
   }
   .page-heading p {
-    font-size: 9px;
-    max-width: 250px;
-    line-height: 1.8;
+    font-size: 13px;
+    max-width: none;
+    line-height: 1.6;
     margin-top: 7px;
   }
   .page-heading-action {
-    margin-top: 25px;
+    margin-top: 0;
   }
   .page-heading .button {
-    font-size: 0;
-    gap: 0;
-    width: 34px;
-    min-height: 34px;
-    height: 34px;
-    padding: 0;
+    font-size: 13px;
+    gap: 8px;
+    width: auto;
+    min-height: 44px;
+    height: auto;
+    padding: 10px 16px;
   }
   .page-heading .button > svg {
     width: 18px;
@@ -3480,7 +3508,7 @@ td > small {
     margin-left: 7px;
   }
   main {
-    padding: 24px 19px 73px;
+    padding: 24px 19px calc(88px + env(safe-area-inset-bottom, 0px));
   }
   .hero-card {
     min-height: 255px;
@@ -3672,13 +3700,19 @@ td > small {
     padding: 12px;
   }
   .exercise-card h3 {
-    font-size: 10px;
+    font-size: 13px;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+  .exercise-card h3 > button {
+    width: 100%;
   }
   .exercise-card-bottom > span {
-    font-size: 6px;
+    font-size: 11px;
   }
   .muscle {
-    font-size: 6px;
+    font-size: 11px;
     letter-spacing: 0.7px;
   }
   .category-tag {
@@ -3904,14 +3938,14 @@ td > small {
     font-size: 9px;
   }
   .settings-card .button {
-    font-size: 9px;
+    font-size: 13px;
     padding: 9px 11px;
   }
   .settings-card .button-row {
     gap: 7px;
   }
   .privacy-bullets {
-    font-size: 9px;
+    font-size: 11px;
     gap: 10px;
   }
   .privacy-bullets > span {
@@ -3946,7 +3980,7 @@ td > small {
     font-size: 19px;
   }
   .modal-header .eyebrow {
-    font-size: 6px;
+    font-size: 10px;
   }
   .form {
     padding: 18px 18px 0;
@@ -3988,7 +4022,7 @@ td > small {
     font-size: 7px;
   }
   .modal-footer > .button {
-    font-size: 9px;
+    font-size: 13px;
     padding: 9px 12px;
   }
   .workout-detail-body {
@@ -4488,11 +4522,6 @@ td > small {
   *:after {
     scroll-behavior: auto !important;
     transition: none !important;
-  }
-  @media (max-width: 400px) {
-    .private-badge {
-      display: none;
-    }
   }
   @media (max-width: 640px) {
     .form input,

@@ -39,7 +39,7 @@ import {
   exercises,
   initialData,
   localDate,
-  mergeDailyWorkouts,
+  normalizeWorkoutTitle,
   muscleGroups,
   parseDate,
   suggestedPlan,
@@ -1226,7 +1226,7 @@ export default function App() {
     try {
       const valid = validateData({
         ...next,
-        workouts: mergeDailyWorkouts(next.workouts),
+        workouts: next.workouts.map(normalizeWorkoutTitle),
       });
       if (!testingMode && sheetsConfig.url && sheetsConfig.autoSync) {
         localStorage.setItem(pendingSheetKey, sheetsConfig.url.trim());
@@ -1264,7 +1264,7 @@ export default function App() {
   };
   useEffect(() => {
     if (storageError || syncInProgress.current) return;
-    const normalized = mergeDailyWorkouts(data.workouts);
+    const normalized = data.workouts.map(normalizeWorkoutTitle);
     if (
       normalized.length === data.workouts.length &&
       normalized.every((workout, index) => workout === data.workouts[index])
@@ -1369,14 +1369,14 @@ export default function App() {
   const saveCoach = (coach: CoachProfile) =>
     save({ ...data, coach }, "Coaching profile saved privately.");
   const viewHealth = () => navigate("Health journal");
-  const startedToday = new Set([
-    ...data.workouts
-      .filter((workout) => workout.date === localDate())
-      .flatMap((workout) => workout.entries.map((entry) => entry.exerciseId)),
-    ...(draft?.date === localDate()
+  const completedToday = data.workouts
+    .filter((workout) => workout.date === localDate())
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const startedToday = new Set(
+    draft?.date === localDate()
       ? draft.entries.map((entry) => entry.exerciseId)
-      : []),
-  ]);
+      : [],
+  );
   const filteredExercises = exercises.filter(
     (exercise) =>
       !startedToday.has(exercise.id) &&
@@ -1544,7 +1544,7 @@ export default function App() {
       <div className="main-shell">
         <header className="topbar">
           <div className="breadcrumb">
-            My workspace <ChevronRight size={13} />
+            <span>My workspace</span> <ChevronRight size={13} />
             <strong>{page}</strong>
           </div>
           <div className="topbar-right">
@@ -1712,13 +1712,13 @@ export default function App() {
               >
                 <div className="section-heading">
                   <div>
-                    <h2>
-                      {draft ? workoutFocus(draft.entries) : "Current session"}
-                    </h2>
+                    <h2>Current session</h2>
                     <p>
                       {draft
                         ? `Started ${formatDate(draft.date)} · Finish when you're done.`
-                        : "Choose an exercise to start your next session."}
+                        : completedToday.length
+                          ? "Today's completed sessions. Start another whenever you're ready."
+                          : "Choose an exercise to start your next session."}
                     </p>
                   </div>
                 </div>
@@ -1726,7 +1726,7 @@ export default function App() {
                   <div className="form-error" role="alert">
                     {loadedDraft.error}
                   </div>
-                ) : (
+                ) : draft || !completedToday.length ? (
                   <LiveWorkout
                     draft={draft}
                     savedWorkouts={data.workouts}
@@ -1738,6 +1738,40 @@ export default function App() {
                       setModal({ type: "live-workout", entryId })
                     }
                   />
+                ) : null}
+                {completedToday.map((workout, index) => (
+                  <section
+                    className="completed-session"
+                    aria-label={`Completed session ${index + 1}: ${workout.title}`}
+                    key={workout.id}
+                  >
+                    <div className="section-heading">
+                      <div>
+                        <h3>
+                          Session {index + 1} · {workout.title}
+                        </h3>
+                        <p>
+                          Completed · {clockLabel(workout.start)} –{" "}
+                          {clockLabel(workout.end)}
+                        </p>
+                      </div>
+                      <button
+                        className="button secondary"
+                        aria-label={`Edit session ${index + 1}: ${workout.title}`}
+                        onClick={() => setModal({ type: "workout", workout })}
+                      >
+                        Edit session
+                      </button>
+                    </div>
+                    <WorkoutExercises entries={workout.entries} />
+                  </section>
+                ))}
+                {!draft && completedToday.length > 0 && (
+                  <div className="button-row">
+                    <button className="button primary" onClick={addWorkout}>
+                      <Plus size={18} /> Start another session
+                    </button>
+                  </div>
                 )}
               </section>
             </>
@@ -3086,7 +3120,7 @@ export default function App() {
                   </div>
                   <p className="small-text">
                     Import replaces your current journal after confirmation.
-                    Same-day sessions in the backup are combined.
+                    Separate same-day sessions in the backup are preserved.
                   </p>
                 </div>
               </section>
@@ -3449,6 +3483,46 @@ function Empty({
     </div>
   );
 }
+function WorkoutExercises({ entries }: { entries: Workout["entries"] }) {
+  return entries.map((entry, index) => {
+    const exercise = exercises.find((e) => e.id === entry.exerciseId)!;
+    return (
+      <div className="detail-exercise" key={index}>
+        <img src={exercise.image} alt="" />
+        <div>
+          <strong>{exercise.name}</strong>
+          <span>
+            {exercise.category} · {exercise.muscle}
+          </span>
+          {entry.start && entry.end && (
+            <span>
+              {clockLabel(entry.start)} – {clockLabel(entry.end)}
+            </span>
+          )}
+        </div>
+        <div className="detail-exercise-value">
+          {entry.minutes > 0 && (
+            <strong>
+              {entry.minutes} <small>min</small>
+            </strong>
+          )}
+          {entry.sets > 0 && (
+            <span>
+              {entry.sets} × {entry.reps} reps
+              {entry.weight > 0 ? ` · ${entry.weight} kg` : ""}
+            </span>
+          )}
+          {!!entry.steps && (
+            <strong>
+              {entry.steps.toLocaleString("en-US")} <small>steps</small>
+            </strong>
+          )}
+        </div>
+      </div>
+    );
+  });
+}
+
 function WorkoutDetail({
   workout,
   onClose,
@@ -3492,43 +3566,7 @@ function WorkoutDetail({
             <span>Full session, including breaks</span>
           </div>
         </div>
-        {workout.entries.map((entry, index) => {
-          const exercise = exercises.find((e) => e.id === entry.exerciseId)!;
-          return (
-            <div className="detail-exercise" key={index}>
-              <img src={exercise.image} alt="" />
-              <div>
-                <strong>{exercise.name}</strong>
-                <span>
-                  {exercise.category} · {exercise.muscle}
-                </span>
-                {entry.start && entry.end && (
-                  <span>
-                    {clockLabel(entry.start)} – {clockLabel(entry.end)}
-                  </span>
-                )}
-              </div>
-              <div className="detail-exercise-value">
-                {entry.minutes > 0 && (
-                  <strong>
-                    {entry.minutes} <small>min</small>
-                  </strong>
-                )}
-                {entry.sets > 0 && (
-                  <span>
-                    {entry.sets} × {entry.reps} reps
-                    {entry.weight > 0 ? ` · ${entry.weight} kg` : ""}
-                  </span>
-                )}
-                {!!entry.steps && (
-                  <strong>
-                    {entry.steps.toLocaleString("en-US")} <small>steps</small>
-                  </strong>
-                )}
-              </div>
-            </div>
-          );
-        })}
+        <WorkoutExercises entries={workout.entries} />
         {workout.feedback && (
           <div className="session-notes">
             <span className="eyebrow">YOUR COACHING FEEDBACK</span>

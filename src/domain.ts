@@ -1407,6 +1407,12 @@ function hasDefaultWorkoutTitle(workout: Workout): boolean {
   );
 }
 
+export function normalizeWorkoutTitle(workout: Workout): Workout {
+  return hasDefaultWorkoutTitle(workout)
+    ? { ...workout, title: workoutFocus(workout.entries) }
+    : workout;
+}
+
 export function mergeDailyWorkouts(workouts: Workout[]): Workout[] {
   const byDate = new Map<string, Workout[]>();
   for (const workout of workouts) {
@@ -1417,9 +1423,7 @@ export function mergeDailyWorkouts(workouts: Workout[]): Workout[] {
   return [...byDate.values()].map((day) => {
     if (day.length === 1) {
       const workout = day[0]!;
-      return hasDefaultWorkoutTitle(workout)
-        ? { ...workout, title: workoutFocus(workout.entries) }
-        : workout;
+      return normalizeWorkoutTitle(workout);
     }
     const ordered = [...day].sort(
       (a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id),

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { initialData, storageKey } from "../src/domain";
 
-test("exercises appear on the homepage, survive reload, and sync as one daily session", async ({
+test("exercises appear on the homepage, survive reload, and sync as separate sessions", async ({
   page,
 }) => {
   const sheetUrl = "https://sheet.invalid/exec";
@@ -95,7 +95,7 @@ test("exercises appear on the homepage, survive reload, and sync as one daily se
   });
   await expect(
     page.getByRole("button", { name: "Log Dumbbell Biceps Curl" }),
-  ).toHaveCount(0);
+  ).toHaveCount(1);
   expect(
     await page.evaluate(() =>
       localStorage.getItem("form-journal-live-workout-v1"),
@@ -114,18 +114,25 @@ test("exercises appear on the homepage, survive reload, and sync as one daily se
   const updated = posts[1]!.data.workouts.filter(
     (workout) => workout.date === "2026-12-18",
   );
-  expect(updated).toHaveLength(1);
+  expect(updated).toHaveLength(2);
   expect(updated[0]!.entries.map((entry) => entry.exerciseId)).toEqual([
     "cycle",
     "biceps-curl",
-    "rowing",
   ]);
   expect(updated[0]).toMatchObject({
     id: daily.id,
     title: "Biceps",
     start: "08:00",
+    end: "08:10",
+  });
+  expect(updated[1]).toMatchObject({
+    title: "Cardio",
+    start: "08:10",
     end: "08:13",
   });
+  expect(updated[1]!.entries.map((entry) => entry.exerciseId)).toEqual([
+    "rowing",
+  ]);
 });
 
 test("a failed sheet save remains local and is retried rather than overwritten on reload", async ({
@@ -316,7 +323,7 @@ test("start popup has one action; homepage supports edits, deletion, naming, and
   await expect(dialog).toContainText("20 kg");
 });
 
-test("same-day sessions loaded from the sheet merge locally and sync back without losing exercises", async ({
+test("same-day sessions loaded from the sheet stay separate and visible on the homepage", async ({
   page,
 }) => {
   const data = initialData();
@@ -373,18 +380,21 @@ test("same-day sessions loaded from the sheet merge locally and sync back withou
   );
   await page.clock.install({ time: new Date("2026-12-19T11:00:00") });
   await page.goto("/");
-  await expect.poll(() => posts.length).toBe(1);
-  expect(posts[0]!.data.workouts).toHaveLength(1);
-  expect(posts[0]!.data.workouts[0]).toMatchObject({
-    title: "Legs",
-    start: "09:37",
-    end: "10:45",
-  });
-  expect(posts[0]!.data.workouts[0]!.entries).toEqual(
-    data.workouts.flatMap((workout) => workout.entries),
+  await expect(page.locator(".completed-session")).toHaveCount(2);
+  await expect(page.locator(".completed-session").first()).toContainText(
+    "Stationary Cycle",
   );
+  await expect(page.locator(".completed-session").last()).toContainText(
+    "Barbell Back Squat",
+  );
+  expect(posts).toHaveLength(0);
+  const saved = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!),
+    storageKey,
+  );
+  expect(saved.workouts).toEqual(data.workouts);
   await page.getByRole("button", { name: /^Workout log/ }).click();
-  await expect(page.locator(".workout-row")).toHaveCount(1);
+  await expect(page.locator(".workout-row")).toHaveCount(2);
 });
 
 test("generic historical names migrate without changing custom titles or entries", async ({
@@ -445,6 +455,77 @@ test("generic historical names migrate without changing custom titles or entries
     ...data.workouts[2],
     title: "Chest / Back / Biceps",
   });
+});
+
+test("today's completed sessions can be edited and a second session repeats exercises independently", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 393, height: 659 });
+  await page.clock.install({ time: new Date("2026-12-21T08:00:00") });
+  await page.goto("/?mode=test");
+  await page.getByRole("button", { name: "Log workout", exact: true }).click();
+  await page.getByRole("button", { name: "Start exercise" }).click();
+  await page.clock.fastForward("02:00");
+  await page.getByRole("button", { name: "End exercise" }).click();
+  await page.getByRole("button", { name: "Finish session" }).click();
+  const completed = page.locator(".completed-session");
+  await expect(completed).toHaveCount(1);
+  await expect(completed.first()).toContainText("Stationary Cycle");
+  await completed
+    .first()
+    .getByRole("button", { name: /^Edit session/ })
+    .click();
+  await page.getByLabel("Session name").fill("Morning cardio");
+  await page.getByRole("button", { name: "Save workout", exact: true }).click();
+  await expect(completed.first()).toContainText("Morning cardio");
+  await page.clock.fastForward("04:00:00");
+  await page.getByRole("button", { name: "Start another session" }).click();
+  await page.getByRole("button", { name: "Start exercise" }).click();
+  await expect(completed).toHaveCount(1);
+  await expect(page.locator(".workout-entry")).toHaveCount(1);
+  await page.clock.fastForward("03:00");
+  await page.getByRole("button", { name: "End exercise" }).click();
+  await page.getByRole("button", { name: "Finish session" }).click();
+  await expect(completed).toHaveCount(2);
+  await page.reload();
+  await expect(completed).toHaveCount(2);
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("form-journal-test-v1")!),
+  );
+  expect(saved.workouts).toHaveLength(2);
+  expect(
+    new Set(saved.workouts.map((workout: { id: string }) => workout.id)).size,
+  ).toBe(2);
+  expect(saved.workouts[0]).toMatchObject({
+    title: "Morning cardio",
+    start: "08:00",
+    end: "08:02",
+    entries: [{ exerciseId: "cycle", minutes: 2 }],
+  });
+  expect(saved.workouts[1]).toMatchObject({
+    start: "12:02",
+    end: "12:05",
+    entries: [{ exerciseId: "cycle", minutes: 3 }],
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.getByRole("button", { name: "Open workspace settings" }).click();
+  await page.getByLabel("Import journal JSON backup").setInputFiles({
+    name: "two-sessions.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(saved)),
+  });
+  await page.getByRole("button", { name: "Replace & restore" }).click();
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await expect(completed).toHaveCount(2);
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("form-journal-test-v1")!),
+    ),
+  ).toEqual(saved);
 });
 
 test("deleting the first exercise preserves the session start across reload", async ({

@@ -54,12 +54,23 @@ test("workouts and contextual health check-ins persist, edit, export and restore
   await page.getByRole("button", { name: "Save workout" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();
-  await page.getByRole("button", { name: /Morning momentum/ }).click();
-  await page.getByRole("button", { name: "Edit session" }).click();
+  await page
+    .locator(".workout-row")
+    .filter({ hasText: "Morning momentum" })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Edit session" })
+    .click();
   await page.getByLabel("Minutes", { exact: true }).fill("15");
   await page.getByRole("button", { name: "Save workout" }).click();
-  await page.getByRole("button", { name: /Morning momentum/ }).click();
-  await expect(page.locator(".detail-exercise-value")).toContainText("15 min");
+  await page
+    .locator(".workout-row")
+    .filter({ hasText: "Morning momentum" })
+    .click();
+  await expect(
+    page.getByRole("dialog").locator(".detail-exercise-value"),
+  ).toContainText("15 min");
   await page.getByRole("button", { name: "Close dialog" }).click();
 
   await page.getByRole("button", { name: "Overview", exact: true }).click();
@@ -409,10 +420,13 @@ test("leg illustrations reuse matching exercises and preserve distinct variation
   await page.getByLabel("Reps", { exact: true }).fill("10");
   await page.getByRole("button", { name: "Save workout" }).click();
   await page.reload();
-  await page.getByRole("button", { name: /Leg practice/ }).click();
-  await expect(page.locator(".detail-exercise")).toContainText(
-    "Lying Leg Curl",
-  );
+  await page
+    .locator(".workout-row")
+    .filter({ hasText: "Leg practice" })
+    .click();
+  await expect(
+    page.getByRole("dialog").locator(".detail-exercise"),
+  ).toContainText("Lying Leg Curl");
 });
 
 test("chest illustrations reuse existing exercises and can be logged", async ({
@@ -461,10 +475,13 @@ test("chest illustrations reuse existing exercises and can be logged", async ({
   await page.getByLabel("Reps", { exact: true }).fill("10");
   await page.getByRole("button", { name: "Save workout" }).click();
   await page.reload();
-  await page.getByRole("button", { name: /Chest practice/ }).click();
-  await expect(page.locator(".detail-exercise")).toContainText(
-    "Dumbbell One-Arm Decline Chest Press",
-  );
+  await page
+    .locator(".workout-row")
+    .filter({ hasText: "Chest practice" })
+    .click();
+  await expect(
+    page.getByRole("dialog").locator(".detail-exercise"),
+  ).toContainText("Dumbbell One-Arm Decline Chest Press");
 });
 
 test("triceps illustrations include existing exercises and can be logged", async ({
@@ -512,10 +529,13 @@ test("triceps illustrations include existing exercises and can be logged", async
   await page.getByLabel("Reps", { exact: true }).fill("10");
   await page.getByRole("button", { name: "Save workout" }).click();
   await page.reload();
-  await page.getByRole("button", { name: /Triceps practice/ }).click();
-  await expect(page.locator(".detail-exercise")).toContainText(
-    "Barbell Bench Press",
-  );
+  await page
+    .locator(".workout-row")
+    .filter({ hasText: "Triceps practice" })
+    .click();
+  await expect(
+    page.getByRole("dialog").locator(".detail-exercise"),
+  ).toContainText("Barbell Bench Press");
 });
 
 test("back and biceps images appear in the right groups and can be logged", async ({
@@ -565,10 +585,13 @@ test("back and biceps images appear in the right groups and can be logged", asyn
   await page.getByLabel("Reps", { exact: true }).fill("10");
   await page.getByRole("button", { name: "Save workout" }).click();
   await page.reload();
-  await page.getByRole("button", { name: /Biceps practice/ }).click();
-  await expect(page.locator(".detail-exercise")).toContainText(
-    "Cable Incline Biceps Curl",
-  );
+  await page
+    .locator(".workout-row")
+    .filter({ hasText: "Biceps practice" })
+    .click();
+  await expect(
+    page.getByRole("dialog").locator(".detail-exercise"),
+  ).toContainText("Cable Incline Biceps Curl");
 });
 
 test("new shoulder exercises and updated references can be viewed and logged", async ({
@@ -595,10 +618,13 @@ test("new shoulder exercises and updated references can be viewed and logged", a
   await page.getByLabel("Minutes", { exact: true }).fill("5");
   await page.getByRole("button", { name: "Save workout" }).click();
   await page.reload();
-  await page.getByRole("button", { name: /Cable practice/ }).click();
-  await expect(page.locator(".detail-exercise")).toContainText(
-    "Cable Lateral Raise",
-  );
+  await page
+    .locator(".workout-row")
+    .filter({ hasText: "Cable practice" })
+    .click();
+  await expect(
+    page.getByRole("dialog").locator(".detail-exercise"),
+  ).toContainText("Cable Lateral Raise");
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page
     .getByRole("button", { name: "Exercise library", exact: true })
@@ -671,12 +697,18 @@ test("step-only walks can be saved, edited and backed up without fabricated minu
   await page.getByLabel("Steps", { exact: true }).fill("1000");
   await page.getByRole("button", { name: "Save workout" }).click();
   await page.reload();
-  await page.getByRole("button", { name: /Step-count session/ }).click();
-  await expect(page.locator(".detail-exercise-value")).toContainText(
-    "1,000 steps",
-  );
+  await page
+    .locator(".workout-row")
+    .filter({ hasText: "Step-count session" })
+    .click();
+  await expect(
+    page.getByRole("dialog").locator(".detail-exercise-value"),
+  ).toContainText("1,000 steps");
   await expect(page.locator(".detail-time-grid")).toContainText("60 min");
-  await page.getByRole("button", { name: "Edit session" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Edit session" })
+    .click();
   await expect(page.getByLabel("Steps", { exact: true })).toHaveValue("1000");
   await page.getByLabel("Session name").fill("Updated step-count session");
   await page.getByRole("button", { name: "Save workout" }).click();
@@ -837,7 +869,10 @@ test("private coaching setup, actual-workout feedback, edits and backups persist
   await expect(page.getByRole("dialog")).toContainText(
     "Technique: still learning",
   );
-  await page.getByRole("button", { name: "Edit session" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Edit session" })
+    .click();
   await expect(page.getByLabel("Session effort (1–10)")).toHaveValue("6");
   await page.getByLabel("Technique confidence").selectOption("confident");
   await page.getByRole("button", { name: "Save workout" }).click();
@@ -1078,9 +1113,9 @@ test("workout views show logs rather than active-time estimates, including untim
   await expect(page.getByText(removedMetrics)).toHaveCount(0);
   await page.getByRole("button", { name: /Strength-only session/ }).click();
   await expect(page.locator(".detail-time-grid")).toContainText("75 min");
-  await expect(page.locator(".detail-exercise-value")).toHaveText(
-    "3 × 15 reps · 5 kg",
-  );
+  await expect(
+    page.getByRole("dialog").locator(".detail-exercise-value"),
+  ).toHaveText("3 × 15 reps · 5 kg");
   await expect(page.getByText(removedMetrics)).toHaveCount(0);
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Progress", exact: true }).click();
